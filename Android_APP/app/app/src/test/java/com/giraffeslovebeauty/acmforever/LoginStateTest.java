@@ -28,6 +28,7 @@ public class LoginStateTest {
     private static byte[] pdfBody;
     private static int loginStatus,meStatus,opens,loginRequests,readStatus;
     private static int capabilitiesStatus;
+    private static boolean dnsFailure;
     private static java.util.function.Function<URL,String> response;
     private static FakeConnection lastConnection;
     private TestApplication application;
@@ -35,7 +36,10 @@ public class LoginStateTest {
 
     @BeforeClass public static void installTransport() {
         URL.setURLStreamHandlerFactory(protocol -> "https".equals(protocol) ? new URLStreamHandler() {
-            @Override protected URLConnection openConnection(URL url) { return lastConnection = new FakeConnection(url); }
+            @Override protected URLConnection openConnection(URL url) throws java.io.IOException {
+                if (dnsFailure) throw new java.net.UnknownHostException("synthetic.test.invalid");
+                return lastConnection = new FakeConnection(url);
+            }
         } : null);
     }
 
@@ -43,6 +47,7 @@ public class LoginStateTest {
         logoutStatus = 200;
         loginStatus=200;meStatus=200;readStatus=200;opens=0;loginRequests=0;response=null;
         capabilitiesStatus=404;
+        dnsFailure=false;
         pdfStatus=200;pdfBody="%PDF-1.4\ntransport-test".getBytes(StandardCharsets.US_ASCII);
         application = new TestApplication();
         application.onCreate();
@@ -71,6 +76,204 @@ public class LoginStateTest {
         // Android's resource stub returns null here; initialization still must discard
         // the invalid persisted origin before it can be reused by any Activity.
         assertEquals("",configured.api().getBaseUrl());
+    }
+
+    private static final String PUBLIC_ORIGIN = "https://acm.cjluacmpanle.top";
+    private static final String OLD_ORIGIN = "https://cjluacmpanel.tail1b9e55.ts.net";
+
+    private MemoryPreferences oldInstall() {
+        MemoryPreferences prefs = new MemoryPreferences();
+        prefs.edit().putString("remembered_account", "90000001").putBoolean("remember_account", true)
+                .putBoolean("auto_login", true).putBoolean("save_password", true)
+                .putString("session_cipher", "old-session").putString("session_iv", "old-session-iv")
+                .putString("password_cipher", "old-password").putString("password_iv", "old-password-iv")
+                .putString("password_origin", OLD_ORIGIN).putString("password_account", "90000001")
+                .putString("closure_cipher", "keep-existing-receipt").putString("closure_iv", "receipt-iv")
+                .putString("bg_mode", "image").putInt("theme_primary", 0xff123456)
+                .putString("search_history", "kept-history").putBoolean("app_update_automatic", false)
+                .putString("app_update_url", "https://updates.test.invalid/update.json")
+                .putString("local_themes", "keep-themes").putString("module_downloads", "keep-modules").apply();
+        return prefs;
+    }
+
+    @Test public void implicitOldDefaultMigratesBeforeAnyNetworkAndPreservesLocalData() {
+        MemoryPreferences prefs = oldInstall();
+        int before = opens;
+        assertEquals(PUBLIC_ORIGIN, ApiOrigins.configure(prefs, PUBLIC_ORIGIN));
+        assertEquals(before, opens);
+        assertFalse(prefs.contains("api_base_url"));
+        for (String key : new String[]{"session_cipher","session_iv","password_cipher","password_iv","password_origin","password_account"})
+            assertFalse(key, prefs.contains(key));
+        assertFalse(prefs.getBoolean("auto_login", true));
+        assertFalse(prefs.getBoolean("save_password", true));
+        assertTrue(prefs.getBoolean(ApiOrigins.RELOGIN_NOTICE, false));
+        assertEquals("90000001", prefs.getString("remembered_account", ""));
+        assertTrue(prefs.getBoolean("remember_account", false));
+        assertEquals("image", prefs.getString("bg_mode", ""));
+        assertEquals(0xff123456, prefs.getInt("theme_primary", 0));
+        assertEquals("kept-history", prefs.getString("search_history", ""));
+        assertEquals("keep-themes", prefs.getString("local_themes", ""));
+        assertEquals("keep-modules", prefs.getString("module_downloads", ""));
+        assertEquals("keep-existing-receipt", prefs.getString("closure_cipher", ""));
+        assertEquals("receipt-iv", prefs.getString("closure_iv", ""));
+        assertFalse(prefs.getBoolean("app_update_automatic", true));
+        assertEquals("https://updates.test.invalid/update.json", prefs.getString("app_update_url", ""));
+    }
+
+    @Test public void explicitlySavedOldDefaultMigratesIncludingEquivalentHttpsSpelling() {
+        for (String old : new String[]{OLD_ORIGIN, OLD_ORIGIN + "/", " HTTPS://CJLUACMPANEL.TAIL1B9E55.TS.NET:443/ "}) {
+            MemoryPreferences prefs = oldInstall();
+            prefs.edit().putString("api_base_url", old).apply();
+            assertEquals(PUBLIC_ORIGIN, ApiOrigins.configure(prefs, PUBLIC_ORIGIN));
+            assertFalse(prefs.contains("api_base_url"));
+            assertFalse(prefs.contains("password_cipher"));
+            assertTrue(prefs.getBoolean(ApiOrigins.RELOGIN_NOTICE, false));
+        }
+    }
+
+    @Test public void freshInstallUsesPublicOriginWithoutReloginNoticeOrRequests() {
+        MemoryPreferences prefs = new MemoryPreferences();
+        int before = opens;
+        assertEquals(PUBLIC_ORIGIN, ApiOrigins.configure(prefs, PUBLIC_ORIGIN));
+        assertFalse(prefs.getBoolean(ApiOrigins.RELOGIN_NOTICE, false));
+        assertEquals(before, opens);
+    }
+
+    @Test public void migrationOnlyRunsOnceAndKeepsTheNextPublicSession() {
+        MemoryPreferences prefs = oldInstall();
+        ApiOrigins.configure(prefs, PUBLIC_ORIGIN);
+        // Simulate a successful opt-in public login and a subsequent cold start.
+        prefs.edit().remove(ApiOrigins.RELOGIN_NOTICE).putBoolean("auto_login", true)
+                .putString("session_cipher", "public-session").putString("session_iv", "public-iv").apply();
+        assertEquals(PUBLIC_ORIGIN, ApiOrigins.configure(prefs, PUBLIC_ORIGIN));
+        assertEquals("public-session", prefs.getString("session_cipher", ""));
+        assertTrue(prefs.getBoolean("auto_login", false));
+        assertFalse(prefs.getBoolean(ApiOrigins.RELOGIN_NOTICE, false));
+    }
+
+    @Test public void existingPublicPasswordIsNotDestroyedWhenUsingTheNewDefault() {
+        MemoryPreferences prefs = oldInstall();
+        prefs.edit().putString("password_origin", PUBLIC_ORIGIN).apply();
+        assertEquals(PUBLIC_ORIGIN, ApiOrigins.configure(prefs, PUBLIC_ORIGIN));
+        assertTrue(prefs.contains("password_cipher"));
+        assertTrue(prefs.getBoolean("auto_login", false));
+        assertFalse(prefs.getBoolean(ApiOrigins.RELOGIN_NOTICE, false));
+    }
+
+    @Test public void migrationHandlesSessionOnlyInstallWithoutReplayingIt() {
+        MemoryPreferences prefs = new MemoryPreferences();
+        prefs.edit().putBoolean("auto_login", true).putString("session_cipher", "old-session").apply();
+        assertEquals(PUBLIC_ORIGIN, ApiOrigins.configure(prefs, PUBLIC_ORIGIN));
+        assertFalse(prefs.contains("session_cipher"));
+        assertFalse(prefs.getBoolean("auto_login", true));
+    }
+
+    @Test public void customOriginsAndTheirCredentialsRemainUntouched() {
+        for (String custom : new String[]{"https://custom.test.invalid/", PUBLIC_ORIGIN,
+                OLD_ORIGIN + ":8443", "https://cjluacmpanel.tail1b9e55.ts.net.example.invalid"}) {
+            MemoryPreferences prefs = oldInstall();
+            prefs.edit().putString("api_base_url", custom).apply();
+            Map<String,?> before = prefs.getAll();
+            assertEquals(ApiClient.checkedBaseUrl(custom), ApiOrigins.configure(prefs, PUBLIC_ORIGIN));
+            assertEquals(before, prefs.getAll());
+        }
+    }
+
+    @Test public void invalidStoredUrlFallsBackWithoutAcceptingAnApiPathOrCredentials() {
+        for (String invalid : new String[]{PUBLIC_ORIGIN + "/api", "http://custom.test.invalid", "https://user:pass@custom.test.invalid"}) {
+            MemoryPreferences prefs = new MemoryPreferences();
+            prefs.edit().putString("api_base_url", invalid).apply();
+            assertEquals(PUBLIC_ORIGIN, ApiOrigins.configure(prefs, PUBLIC_ORIGIN));
+            assertFalse(prefs.contains("api_base_url"));
+        }
+    }
+
+    @Test public void migratedManualLoginUsesOnlyTheSelectedOriginAndNewCookie() throws Exception {
+        MemoryPreferences prefs = oldInstall();
+        ApiClient client = new ApiClient();
+        client.setBaseUrl(ApiOrigins.configure(prefs, PUBLIC_ORIGIN));
+        client.setNetworkAvailable(() -> true);
+        java.util.List<String> paths = new java.util.ArrayList<>();
+        response = url -> {
+            assertEquals("acm.cjluacmpanle.top", url.getHost());
+            paths.add(url.getPath());
+            if (url.getPath().equals("/api/auth/login")) {
+                String cookie = lastConnection.getRequestProperty("Cookie");
+                assertTrue(cookie == null || cookie.isEmpty());
+                assertNull(lastConnection.getRequestProperty("X-CSRF-Token"));
+                return "{}";
+            }
+            assertTrue(lastConnection.getRequestProperty("Cookie").contains("synthetic-session"));
+            return "{\"authenticated\":true,\"csrf_token\":\"new-csrf\",\"role\":\"member\"}";
+        };
+        client.login("90000001", "Synthetic-Password!");
+        assertTrue(client.isLoggedIn());
+        assertEquals(java.util.Arrays.asList("/api/auth/login", "/api/auth/me"), paths);
+    }
+
+    @Test public void dnsFailureIsDistinctFromTimeoutAndServerError() {
+        assertEquals("服务器域名无法解析", FailureState.title(new java.net.UnknownHostException("test.invalid")));
+        assertEquals("请求超时", FailureState.title(new java.net.SocketTimeoutException()));
+        assertEquals("安全连接失败", FailureState.title(new javax.net.ssl.SSLException("test")));
+        assertEquals("无法连接服务器", FailureState.title(new java.net.ConnectException()));
+        assertEquals("服务器异常", FailureState.title(new ApiClient.ApiException(503, "test", false)));
+        for (Exception failure : new Exception[]{new java.net.UnknownHostException("synthetic.test.invalid"),
+                new java.net.SocketTimeoutException(), new javax.net.ssl.SSLException("test"),
+                new java.net.ConnectException(), new ApiClient.NoNetworkException(),
+                new ApiClient.ApiException(503, "test", false)}) {
+            assertTrue(FailureState.title(failure), PageRefresh.isConnectionFailure(FailureState.title(failure)));
+        }
+        for (int status : new int[]{400,401,403,404,410,422,429}) {
+            assertFalse("HTTP " + status, PageRefresh.isConnectionFailure(
+                    FailureState.title(new ApiClient.ApiException(status, "test", false))));
+        }
+    }
+
+    @Test public void dnsReadKeepsTheCachedPreviewAndRecoveryReplacesIt() throws Exception {
+        String path = "/api/test-dns-cache";
+        response = url -> "{\"value\":7}";
+        api.getObject(path);
+        api.beginReadCycle();
+        dnsFailure = true;
+        try {
+            api.getObject(path);
+            fail("Expected synthetic DNS failure");
+        } catch (java.net.UnknownHostException expected) {
+            assertSame("MainActivity.present must see the failed network read", expected, api.readIssue());
+            assertTrue("Cached read must follow PageRefresh.failure and retry", PageRefresh.isConnectionFailure(FailureState.title(api.readIssue())));
+        }
+        api.beginReplay();
+        try {
+            assertEquals(7, api.getObject(path).getInt("value"));
+            assertTrue(api.replayReady());
+        } finally { api.endReplay(); }
+        dnsFailure = false;
+        response = url -> "{\"value\":9}";
+        api.beginReadCycle();
+        assertNull(api.readIssue());
+        assertEquals(9, api.getObject(path).getInt("value"));
+        assertNull(api.readIssue());
+        api.beginReplay();
+        try { assertEquals(9, api.getObject(path).getInt("value")); }
+        finally { api.endReplay(); }
+    }
+
+    @Test public void uncachedDnsReadFlagsConnectionFailureWithoutInventingContent() throws Exception {
+        String path = "/api/test-dns-uncached";
+        api.beginReadCycle();
+        dnsFailure = true;
+        try {
+            api.getObject(path);
+            fail("Expected synthetic DNS failure");
+        } catch (java.net.UnknownHostException expected) {
+            assertSame(expected, api.readIssue());
+            assertTrue("User action must reach PageRefresh.actionFailure", PageRefresh.isConnectionFailure(FailureState.title(api.readIssue())));
+        }
+        api.beginReplay();
+        try {
+            assertThrows(ApiClient.CacheMissException.class, () -> api.getObject(path));
+            assertFalse(api.replayReady());
+        } finally { api.endReplay(); }
     }
 
     @Test public void manualLoginKeepsSharedClientAndNeverStoresPassword() {
