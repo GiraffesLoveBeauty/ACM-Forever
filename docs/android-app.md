@@ -1,5 +1,7 @@
 # ACMforever Android
 
+2026-12-01当前候选为 **1.0.4/code49**，修复1.0.3仍连接旧业务域名导致的登录失败，改用已验证的公网HTTPS入口并处理旧配置；Gitee优先和GitHub兜底保持。范围、凭据及数据保留、验证与发布状态见[1.0.4登录修复](android-v1.0.4-login-origin.md)。本轮只提PR等待独立Review；下方1.0.0及更早状态保留当时记录。
+
 当前源码为 **1.0.0/code45 正式候选**，基于已发布 0.2.30/code44（PR #145）。修正关于与历史 Review 署名，恢复管理员手动待发布测试渠道，同包名、同固定签名覆盖，保留已下载模块和本机数据；普通更新保持 Gitee 优先、GitHub 回退。测试 APK 不自动检查，只有管理员可手动选择下载，不和普通 APK 捆绑。
 
 本地测试和模拟器覆盖往返已完成，但本轮外部 Review、私有 API 部署及凭据、真实草稿/真机下载验收和 Gitee 镜像尚未完成，**不是已发布 1.0.0**。见 [android-v1.0.0-verification.md（检查结果与发布条件）](android-v1.0.0-verification.md)及 [android-v1.0.0-release-channels.md（正式与测试分发）](android-v1.0.0-release-channels.md)。源码 PR 评审后按授权合并、由 Tag Actions 重建发布；不会手工上传本地候选。
