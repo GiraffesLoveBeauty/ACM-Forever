@@ -657,7 +657,7 @@ final class ApiClient {
         URI uri = url.toURI();
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setRequestMethod(method);
-        // Fail quickly when the server or Tailscale route is unavailable;
+        // Fail quickly when the business server is unreachable;
         // keep the longer read timeout below for a slow but usable server.
         connection.setConnectTimeout(CONNECT_TIMEOUT_MS);
         // Ownership checks may wait up to 20 seconds for the OJ; match Web's binding timeout.

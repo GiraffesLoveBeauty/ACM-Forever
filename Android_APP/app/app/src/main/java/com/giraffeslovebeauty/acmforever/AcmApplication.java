@@ -26,13 +26,7 @@ public class AcmApplication extends Application {
         vault = new SessionVault(preferences);
         loginGate = new LoginGate(this);
         registerActivityLifecycleCallbacks(loginGate);
-        try {
-            String base=ApiClient.checkedBaseUrl(preferences.getString("api_base_url",""));
-            api.setBaseUrl(base.isEmpty()?getString(R.string.default_api_base_url):base);
-        } catch(IllegalArgumentException e){
-            preferences.edit().remove("api_base_url").apply();
-            api.setBaseUrl(getString(R.string.default_api_base_url));
-        }
+        api.setBaseUrl(ApiOrigins.configure(preferences, getString(R.string.default_api_base_url)));
         api.setNetworkAvailable(this::networkAvailable);
         api.setSessionChanged(() -> {
             if(updates!=null)updates.sessionChanged();

@@ -2082,6 +2082,10 @@ public final class MainActivity extends Activity {
         box.addView(label("账号登录", 18, TEXT, true));
         space(box, 8);
         box.addView(label("使用管理员发放的账号。", 12, MUTED, false));
+        if (preferences.getBoolean(ApiOrigins.RELOGIN_NOTICE, false)) {
+            space(box, 8);
+            box.addView(label("服务器地址已更新，请重新输入密码登录。本机主题、模块和其他设置已保留。", 13, MUTED, false));
+        }
         if (api.isUnconfigured()) {
             LinearLayout region = column(); box.addView(region);
             failureBox(region, FailureState.title(connectionFailure()), 180, null);
@@ -2144,6 +2148,7 @@ public final class MainActivity extends Activity {
             io.execute(() -> {
                 try {
                     JSONObject result = api.login(user, secret);
+                    preferences.edit().remove(ApiOrigins.RELOGIN_NOTICE).apply();
                     passwordSaveFailed=keepPassword&&!sessionVault.savePassword(api.getBaseUrl(),user,secret);
                     if(!keepPassword)sessionVault.clearPassword();
                     present(() -> {
@@ -2190,7 +2195,7 @@ public final class MainActivity extends Activity {
         TextView detail = label("正在验证账号与会话，成功后自动跳转。", 13, MUTED, false);
         detail.setGravity(Gravity.CENTER); wait.addView(detail);
         wait.postDelayed(() -> {
-            if (loginBusy) detail.setText("网络响应较慢，请稍候；超时后可返回重试。\n请确认手机已接入 Tailscale 网络。");
+            if (loginBusy) detail.setText("网络响应较慢，请稍候；超时后可返回重试。\n请检查手机网络或稍后重试。");
         }, 12000);
     }
 
