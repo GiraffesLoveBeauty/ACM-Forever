@@ -61,5 +61,5 @@ final class PageRefresh {
     private void unwatch(){if(network!=null){try{connectivity.unregisterNetworkCallback(network);}catch(RuntimeException ignored){}network=null;}}
     private void show(boolean success){title.setText(success?"重连成功":"API连接失败");int color=success?ThemePalette.readable(new int[]{MobileStyle.PANEL,MobileStyle.BACKGROUND},0xff285b32,4.5):ErrorModule.ink();title.setTextColor(color);close.setImageDrawable(AppIcons.get(banner.getContext(),"close",color));banner.setBackground(ErrorModule.background(banner.getContext(),success));close.setContentDescription(success?"关闭重连成功提示":"关闭API连接失败提示");banner.setVisibility(View.VISIBLE);}
     void close(){closed=true;unwatch();reads.clear();handler.removeCallbacksAndMessages(null);}
-    static boolean isConnectionFailure(String reason){return java.util.Arrays.asList("无网络","请求超时","安全连接失败","无法连接服务器","服务器异常").contains(reason);}
+    static boolean isConnectionFailure(String reason){return java.util.Arrays.asList("无网络","请求超时","安全连接失败","服务器域名无法解析","无法连接服务器","服务器异常").contains(reason);}
 }

@@ -141,7 +141,7 @@
   ],
   "versions": {
     "1.0.4": {
-      "pr": 0,
+      "pr": 178,
       "status": "development",
       "uploaders": [
         "MiaoJJ13445"
@@ -149,8 +149,10 @@
       "reviewRequesters": [],
       "reviewers": [],
       "publishers": [],
-      "evidence": [],
-      "scope": "开发与提交：MiaoJJ13445。公网登录地址与旧入口迁移修复，待独立 Review；未创建 Tag 或发布。"
+      "evidence": [
+        "https://github.com/GiraffesLoveBeauty/ACM-Forever/pull/178"
+      ],
+      "scope": "开发与提交：MiaoJJ13445。PR #178首轮本地Review提出1项P2，已修复DNS失败与缓存/重试分类的衔接，等待复审；未创建Tag或发布。"
     },
     "1.0.3": {
       "pr": 175,

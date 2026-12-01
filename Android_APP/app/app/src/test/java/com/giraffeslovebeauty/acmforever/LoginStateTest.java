@@ -28,6 +28,7 @@ public class LoginStateTest {
     private static byte[] pdfBody;
     private static int loginStatus,meStatus,opens,loginRequests,readStatus;
     private static int capabilitiesStatus;
+    private static boolean dnsFailure;
     private static java.util.function.Function<URL,String> response;
     private static FakeConnection lastConnection;
     private TestApplication application;
@@ -35,7 +36,10 @@ public class LoginStateTest {
 
     @BeforeClass public static void installTransport() {
         URL.setURLStreamHandlerFactory(protocol -> "https".equals(protocol) ? new URLStreamHandler() {
-            @Override protected URLConnection openConnection(URL url) { return lastConnection = new FakeConnection(url); }
+            @Override protected URLConnection openConnection(URL url) throws java.io.IOException {
+                if (dnsFailure) throw new java.net.UnknownHostException("synthetic.test.invalid");
+                return lastConnection = new FakeConnection(url);
+            }
         } : null);
     }
 
@@ -43,6 +47,7 @@ public class LoginStateTest {
         logoutStatus = 200;
         loginStatus=200;meStatus=200;readStatus=200;opens=0;loginRequests=0;response=null;
         capabilitiesStatus=404;
+        dnsFailure=false;
         pdfStatus=200;pdfBody="%PDF-1.4\ntransport-test".getBytes(StandardCharsets.US_ASCII);
         application = new TestApplication();
         application.onCreate();
@@ -212,6 +217,63 @@ public class LoginStateTest {
         assertEquals("安全连接失败", FailureState.title(new javax.net.ssl.SSLException("test")));
         assertEquals("无法连接服务器", FailureState.title(new java.net.ConnectException()));
         assertEquals("服务器异常", FailureState.title(new ApiClient.ApiException(503, "test", false)));
+        for (Exception failure : new Exception[]{new java.net.UnknownHostException("synthetic.test.invalid"),
+                new java.net.SocketTimeoutException(), new javax.net.ssl.SSLException("test"),
+                new java.net.ConnectException(), new ApiClient.NoNetworkException(),
+                new ApiClient.ApiException(503, "test", false)}) {
+            assertTrue(FailureState.title(failure), PageRefresh.isConnectionFailure(FailureState.title(failure)));
+        }
+        for (int status : new int[]{400,401,403,404,410,422,429}) {
+            assertFalse("HTTP " + status, PageRefresh.isConnectionFailure(
+                    FailureState.title(new ApiClient.ApiException(status, "test", false))));
+        }
+    }
+
+    @Test public void dnsReadKeepsTheCachedPreviewAndRecoveryReplacesIt() throws Exception {
+        String path = "/api/test-dns-cache";
+        response = url -> "{\"value\":7}";
+        api.getObject(path);
+        api.beginReadCycle();
+        dnsFailure = true;
+        try {
+            api.getObject(path);
+            fail("Expected synthetic DNS failure");
+        } catch (java.net.UnknownHostException expected) {
+            assertSame("MainActivity.present must see the failed network read", expected, api.readIssue());
+            assertTrue("Cached read must follow PageRefresh.failure and retry", PageRefresh.isConnectionFailure(FailureState.title(api.readIssue())));
+        }
+        api.beginReplay();
+        try {
+            assertEquals(7, api.getObject(path).getInt("value"));
+            assertTrue(api.replayReady());
+        } finally { api.endReplay(); }
+        dnsFailure = false;
+        response = url -> "{\"value\":9}";
+        api.beginReadCycle();
+        assertNull(api.readIssue());
+        assertEquals(9, api.getObject(path).getInt("value"));
+        assertNull(api.readIssue());
+        api.beginReplay();
+        try { assertEquals(9, api.getObject(path).getInt("value")); }
+        finally { api.endReplay(); }
+    }
+
+    @Test public void uncachedDnsReadFlagsConnectionFailureWithoutInventingContent() throws Exception {
+        String path = "/api/test-dns-uncached";
+        api.beginReadCycle();
+        dnsFailure = true;
+        try {
+            api.getObject(path);
+            fail("Expected synthetic DNS failure");
+        } catch (java.net.UnknownHostException expected) {
+            assertSame(expected, api.readIssue());
+            assertTrue("User action must reach PageRefresh.actionFailure", PageRefresh.isConnectionFailure(FailureState.title(api.readIssue())));
+        }
+        api.beginReplay();
+        try {
+            assertThrows(ApiClient.CacheMissException.class, () -> api.getObject(path));
+            assertFalse(api.replayReady());
+        } finally { api.endReplay(); }
     }
 
     @Test public void manualLoginKeepsSharedClientAndNeverStoresPassword() {
