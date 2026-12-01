@@ -142,17 +142,21 @@
   "versions": {
     "1.0.4": {
       "pr": 178,
-      "status": "development",
+      "status": "reviewed",
       "uploaders": [
         "MiaoJJ13445"
       ],
-      "reviewRequesters": [],
-      "reviewers": [],
+      "reviewRequesters": [
+        "MiaoJJ13445"
+      ],
+      "reviewers": [
+        "MiaoJJ13445"
+      ],
       "publishers": [],
       "evidence": [
         "https://github.com/GiraffesLoveBeauty/ACM-Forever/pull/178"
       ],
-      "scope": "开发与提交：MiaoJJ13445。PR #178首轮本地Review提出1项P2，已修复DNS失败与缓存/重试分类的衔接，等待复审；未创建Tag或发布。"
+      "scope": "开发与提交：MiaoJJ13445；Review：MiaoJJ13445（独立窗口辅助的第二轮本地审查，2026-12-01，审查提交4566af987b147b1342924dac9543bf83ddcfd5db）。首轮P2确认修复，无新增P0/P1/P2，本地160项测试通过，同提交Android CI成功。该署名不等同GitHub人工APPROVED。"
     },
     "1.0.3": {
       "pr": 175,
