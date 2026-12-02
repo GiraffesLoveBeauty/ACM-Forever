@@ -239,7 +239,7 @@ final class AppUpdates {
         throw new IllegalArgumentException("更新清单重定向次数过多。");
     }
     private void presentOffer(){
-        Activity a=activity();if(a==null||!api.isLoggedIn()||busy()||offerDialog!=null)return;
+        Activity a=activity();if(a==null||!canPresent(a)||busy()||offerDialog!=null)return;
         if(!pendingOffer&&pendingResult.isEmpty())return;
         if(ModalDialogs.isShowing(a)){ui.removeCallbacks(presentOffer);ui.postDelayed(presentOffer,500);return;}
         if(!pendingResult.isEmpty()){
@@ -266,12 +266,13 @@ final class AppUpdates {
         download.setOnClickListener(v->{download.setEnabled(false);dialog.dismiss();openDownload(a);});ModalDialogs.show(dialog);
     }
     void openDownload(Activity a){
-        if(openingDownload||a.isFinishing()||a.isDestroyed())return;
+        if(openingDownload||a.isFinishing()||a.isDestroyed()||!canPresent(a))return;
         if(!ready()&&!busy())download();
         if(!downloading()&&!verifying()&&!ready()&&error.isEmpty())return;
         openingDownload=true;
-        try{a.startActivity(new Intent(a,UpdateDownloadActivity.class).putExtra("admin_distribution",administrator));}catch(Exception e){openingDownload=false;fail(e);}
+        try{a.startActivity(new Intent(a,UpdateDownloadActivity.class).putExtra("admin_distribution",administrator).putExtra("login_update_recovery",!administrator&&LoginGate.publicUpdate(a)));}catch(Exception e){openingDownload=false;fail(e);}
     }
+    private boolean canPresent(Activity a){return api.isLoggedIn()||!administrator&&LoginGate.publicUpdate(a);}
     void download(){
         if(!syncSource()){changed();return;}if(busy()||otherBusy()||!available()||ready())return;
         if(administrator){downloadPrivate();return;}
@@ -360,7 +361,7 @@ final class AppUpdates {
         if(a==null||b==null||a.length==0||a.length!=b.length||!new HashSet<>(Arrays.asList(a)).equals(new HashSet<>(Arrays.asList(b))))throw new IllegalArgumentException("安装包签名与当前 App 不一致。");
     }
     void install(Activity a){
-        if(!ready()||busy()||openingInstaller)return;
+        if(!canPresent(a)||!ready()||busy()||openingInstaller)return;
         if(ModuleDownloads.get(context).active()){error="请先完成或取消正在进行的模块下载/安装。";changed();return;}
         if(administrator){
             installAuthorizing=true;changed();final long owner=adminOwner;final String file=verifiedName;
@@ -401,7 +402,7 @@ final class AppUpdates {
         if(status==PackageInstaller.STATUS_PENDING_USER_ACTION){if(confirmation==null){openingInstaller=false;error="系统未提供安装确认窗口，请重试。";changed();return;}awaitingModuleInstall=true;moduleInstallConfirmation=confirmation;Activity a=activity();if(a!=null)resumeInstall(a);changed();}
         else{moduleInstallConfirmation=null;awaitingModuleInstall=false;openingInstaller=false;if(status!=PackageInstaller.STATUS_SUCCESS){error=status==PackageInstaller.STATUS_FAILURE_ABORTED?"已取消系统安装，可稍后继续":"系统安装失败："+message;}changed();}
     });}
-    void resumeInstall(Activity a){if(administrator&&(adminOwner!=api.sessionGeneration()||!api.isAdministrator())){sessionChanged();return;}if(moduleInstallConfirmation!=null&&api.isLoggedIn()){Intent intent=moduleInstallConfirmation;moduleInstallConfirmation=null;try{a.startActivity(intent);}catch(Exception e){awaitingModuleInstall=false;openingInstaller=false;fail(e);}return;}if(installRequested){installRequested=false;if(a.getPackageManager().canRequestPackageInstalls())install(a);}}
+    void resumeInstall(Activity a){if(administrator&&(adminOwner!=api.sessionGeneration()||!api.isAdministrator())){sessionChanged();return;}if(!canPresent(a))return;if(moduleInstallConfirmation!=null){Intent intent=moduleInstallConfirmation;moduleInstallConfirmation=null;try{a.startActivity(intent);}catch(Exception e){awaitingModuleInstall=false;openingInstaller=false;fail(e);}return;}if(installRequested){installRequested=false;if(a.getPackageManager().canRequestPackageInstalls())install(a);}}
     void clearDownloadedPackages(){
         if(busy()||otherBusy()||openingInstaller){error="请等待下载、校验或安装操作结束后再清理。";changed();return;}
         clearingPackages=true;installRequested=false;error="";changed();

@@ -1109,7 +1109,7 @@
       "reviewers": [],
       "publishers": [],
       "evidence": [],
-      "scope": "开发与维护：MiaoJJ13445。公网连接兼容修复的本地开发候选，尚未提交PR、完成Review或发布；页面及资源主题保持。"
+      "scope": "开发与维护：MiaoJJ13445。公网连接兼容修复及登录前正式更新恢复的本地开发候选，尚未提交PR、完成Review或发布；其余页面及资源主题保持。"
     }
   },
   "sources": [

@@ -12,8 +12,14 @@ final class LoginGate implements Application.ActivityLifecycleCallbacks {
     private final Handler main = new Handler(Looper.getMainLooper());
     private WeakReference<Activity> foreground = new WeakReference<>(null);
     LoginGate(AcmApplication app) { this.app = app; }
-    static boolean permits(boolean loggedIn, boolean loginHost, boolean closureRecovery, boolean hasReceipt) {
-        return loggedIn || loginHost || closureRecovery && hasReceipt;
+    static boolean permits(boolean loggedIn, boolean loginHost, boolean closureRecovery, boolean hasReceipt, boolean publicUpdate) {
+        return loggedIn || loginHost || closureRecovery && hasReceipt || publicUpdate;
+    }
+    static boolean publicUpdate(Activity activity) {
+        Intent intent = activity.getIntent();
+        if (intent.getBooleanExtra("admin_distribution", false)) return false;
+        return activity instanceof LoginUpdateActivity || activity instanceof UpdateDownloadActivity
+                && intent.getBooleanExtra("login_update_recovery", false);
     }
     void sessionChanged() {
         main.post(() -> {
@@ -24,13 +30,13 @@ final class LoginGate implements Application.ActivityLifecycleCallbacks {
         });
     }
     void receiptChanged() {
-        // A receipt is the only signed-out exception, including while its page is visible.
+        // Removing a receipt revokes its page; public formal updates remain independent.
         sessionChanged();
     }
     private void check(Activity activity) {
         if (activity instanceof MainActivity) { ((MainActivity) activity).enforceLogin(); return; }
         boolean recovery = activity instanceof AccountClosureActivity;
-        if (permits(app.api().isLoggedIn(), false, recovery, app.vault().hasClosure())) return;
+        if (permits(app.api().isLoggedIn(), false, recovery, app.vault().hasClosure(), publicUpdate(activity))) return;
         if (activity.isFinishing() || activity.isDestroyed()) return;
         ModalDialogs.close(activity);
         activity.getWindow().getDecorView().setVisibility(View.INVISIBLE);

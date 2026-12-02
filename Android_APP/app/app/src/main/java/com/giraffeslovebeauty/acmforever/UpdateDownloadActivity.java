@@ -37,7 +37,7 @@ public final class UpdateDownloadActivity extends Activity {
         error.setText(updates.error());error.setVisibility(updates.error().isEmpty()?View.GONE:View.VISIBLE);
         install.setVisibility(updates.ready()?View.VISIBLE:View.GONE);retry.setVisibility(!active&&!updates.ready()&&updates.available()?View.VISIBLE:View.GONE);cancel.setVisibility(active?View.VISIBLE:View.GONE);
     }
-    @Override protected void onResume(){super.onResume();updates.attach(this,this::refresh);updates.resumeInstall(this);}
+    @Override protected void onResume(){super.onResume();if(!((AcmApplication)getApplication()).api().isLoggedIn()&&!LoginGate.publicUpdate(this))return;updates.attach(this,this::refresh);updates.resumeInstall(this);}
     @Override protected void onPause(){updates.detach(this);super.onPause();}
     @Override protected void onDestroy(){ModalDialogs.close(this);super.onDestroy();}
 }
