@@ -1,8 +1,8 @@
 # Android 1.0.5：公网业务连接兼容修复与登录前更新恢复
 
-日期：2026-12-02。版本：1.0.5 / code50，基于已发布1.0.4的合并提交 `8d9f5c0d0262f89932631a441e9912c7b8c7a3af`。状态：本地开发候选，等待独立Review，不代表正式上线。
+日期：2026-12-02。版本：1.0.5 / code50，基于已发布1.0.4的合并提交 `8d9f5c0d0262f89932631a441e9912c7b8c7a3af`。状态：独立本地Review通过，用户授权合并及先发GitHub；实际公开状态以Release验收为准。
 
-已提交[PR #179](https://github.com/GiraffesLoveBeauty/ACM-Forever/pull/179)，只补录真实PR链接；Review和发布人员仍为空。未合并、未建Tag、未公开安装包。
+已提交[PR #179](https://github.com/GiraffesLoveBeauty/ACM-Forever/pull/179)。2026-12-02 23:05本地报告`PR179-v1.0.5-Review结果.md`审查`b469642878ed7b6af9531ec66ae9cbbf1836894b`，无可操作P0/P1/P2，172项独立检查通过且对应head Android CI成功。按维护者确认的本地Review身份补录`MiaoJJ13445`；不冒充GitHub人工APPROVED，发布者继续留空。本轮仅同步Review/日志/文档，核对补录增量及最终head CI后再合并、创建新Tag由Actions构建发布；Gitee等待用户通知。
 
 ## 故障与复现
 
@@ -38,7 +38,7 @@
 
 ## 页面与发布记录
 
-登录表单和等待页只增加上述独立更新入口；主页、排行榜、练习、个人中心及主题页面不重做，官方主题及猫娘payload不变。版本说明和鸣谢快照按本轮维护规则更新。1.0.4补录实际GitHub/Gitee发布结果；1.0.5保持`development`，未完成的评审和发布人员留空。
+登录表单和等待页只增加上述独立更新入口；主页、排行榜、练习、个人中心及主题页面不重做，官方主题及猫娘payload不变。版本说明和鸣谢快照按本轮维护规则更新。1.0.4补录实际GitHub/Gitee发布结果；1.0.5据真实报告改为`reviewed`，填写实际Review人员和已审提交，发布者留空。
 
 ## 已执行验证
 

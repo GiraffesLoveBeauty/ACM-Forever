@@ -1,5 +1,7 @@
 # Android 修改标准与模块关联（v1.0.0）
 
+2026-12-02发布记录补充：PR #179独立本地Review审查`b469642878ed7b6af9531ec66ae9cbbf1836894b`，无可操作P0/P1/P2，当前head Android CI成功。1.0.5据实际证据补为`reviewed`，用户授权合并及先发GitHub，Gitee等待通知。只补录署名、说明和文档；最终增量及head CI仍须核对，发布者不预填，不修改已公开1.0.4 Tag或附件。
+
 2026-12-02：1.0.5本地候选为官方公网入口增加首TLS握手分段兼容，8处业务连接统一经`BusinessConnections.open()`，保持系统证书和主机名校验、原账号归属与超时；不得复制为全局不验证证书的工厂或HTTP重试。包装工厂必须复用以保留连接池，仅新TLS连接首段增加80ms等待。自定义业务源与Gitee/GitHub更新规则保持。按用户确认增加登录前正式版恢复更新，登录表单和等待页均有入口，其余页面保持。实际Android网络前后对照、最低版本及覆盖升级的验收边界见[1.0.5业务连接修复及更新恢复](android-v1.0.5-business-connection.md)。
 
 2026-12-01：1.0.4/code49修复旧业务域名失效，默认入口使用公网HTTPS站点；`ApiOrigins`在恢复会话前精确迁移旧默认设置，其他自定义地址保持。旧origin凭据不可跨域重放或重新绑定，新登录后不能再次清除。保留主题、模块、背景、历史和已有注销回执；业务入口迁移不能改变Gitee/GitHub更新源。网页已删除或修改的四份历史主题CSS按原发布源封存于`theme-renderer/legacy-web-styles.zip`，构建和指纹校验共用`theme_renderer_sources.py`；不得用删除校验或恢复线上网页文件解决构建依赖。范围、一次性标记、验证与发布边界见[1.0.4登录修复](android-v1.0.4-login-origin.md)。第二轮本地Review对`4566af9`确认首轮P2已修复且无新增P0/P1/P2，当前head Android CI成功。已补录真实reviewed记录，用户只授权合并；补录增量及最终head CI须核对，发布者仍留空，不创建Tag或发包。
