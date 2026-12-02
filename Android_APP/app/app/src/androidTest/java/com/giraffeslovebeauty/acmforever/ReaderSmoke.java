@@ -29,6 +29,8 @@ public final class ReaderSmoke extends Instrumentation {
     private boolean settingsMode;
     @Override public void onCreate(Bundle arguments){super.onCreate(arguments);mode=arguments==null?"":arguments.getString("mode","");settingsMode=arguments!=null&&"settings".equals(arguments.getString("mode"));communityMode=arguments!=null&&"community".equals(arguments.getString("mode"));loginMode=arguments!=null&&"login".equals(arguments.getString("mode"));designMode=arguments!=null&&"design".equals(arguments.getString("mode"));appearanceMode=arguments!=null&&"appearance".equals(arguments.getString("mode"));webMode=arguments!=null&&"web".equals(arguments.getString("mode"));start();}
     @Override public void onStart(){
+        if("publicnetwork".equals(mode)){PublicNetworkSmoke.run(this);return;}
+        if("loginupdates".equals(mode)){waitForIdleSync();LoginUpdateUiSmoke.run(this);return;}
         if("originseed".equals(mode)||"originverify".equals(mode)||"originrestart".equals(mode)){ApiOriginUpgradeSmoke.run(this,mode);return;}
         // Application.onCreate runs on the main thread. Install synthetic API state only after it finishes.
         waitForIdleSync();

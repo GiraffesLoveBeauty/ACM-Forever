@@ -99,7 +99,7 @@ public final class UpdateActivity extends Activity {
         AlertDialog dialog=new ModalDialogs.Builder(this).setTitle("版本发布地址").setView(field).setNegativeButton("取消",null).setPositiveButton("保存",null).create();ModalDialogs.show(dialog);
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{try{updates.source(field.getText().toString());dialog.dismiss();}catch(IllegalArgumentException e){field.setError(e.getMessage());}});
     }
-    @Override protected void onResume(){super.onResume();openingAdmin=false;updates.attach(this,this::refresh);updates.resumeInstall(this);if(initialCheck){initialCheck=false;if(!updates.busy()&&!updates.ready())updates.check(true);}}
+    @Override protected void onResume(){super.onResume();if(!((AcmApplication)getApplication()).api().isLoggedIn())return;openingAdmin=false;updates.attach(this,this::refresh);updates.resumeInstall(this);if(initialCheck){initialCheck=false;if(!updates.busy()&&!updates.ready())updates.check(true);}}
     @Override protected void onPause(){updates.detach(this);super.onPause();}
     @Override protected void onDestroy(){ModalDialogs.close(this);ModuleHealth.unlisten(healthObserver);super.onDestroy();}
 }

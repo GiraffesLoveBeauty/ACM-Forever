@@ -139,6 +139,7 @@ public final class MainActivity extends Activity {
     private boolean leaveComposeOnce;
     private TextView composeStatus;
     private boolean loginBusy;
+    private boolean openingLoginUpdate;
     private SessionVault sessionVault;
     private volatile boolean passwordSaveFailed;
     private boolean returnFromAdmin,openingSearch;
@@ -201,7 +202,7 @@ public final class MainActivity extends Activity {
     }
 
     @Override protected void onResume() {
-        super.onResume();if(pageRefresh!=null)pageRefresh.resume();openingSpace=false;openingSearch=false;openingBindings=false;openingAbout=false;openingLocalSettings=false;
+        super.onResume();if(pageRefresh!=null)pageRefresh.resume();openingSpace=false;openingSearch=false;openingBindings=false;openingAbout=false;openingLocalSettings=false;openingLoginUpdate=false;
         if(navigationOwner!=api.sessionGeneration()){ModalDialogs.close(this);problemKeyword="";problemKeywordDraft="";problemTag="";navigation.clear();navigationOwner=api.sessionGeneration();refreshComposer();if(!"compose".equals(screen))loadScreen();}
         else{
             CloudDrafts.State draft=cloud.state();
@@ -2078,6 +2079,7 @@ public final class MainActivity extends Activity {
 
     private void showLogin() {
         addClosureRecovery();
+        addLoginUpdate(content);
         LinearLayout box = card();
         box.addView(label("账号登录", 18, TEXT, true));
         space(box, 8);
@@ -2194,6 +2196,7 @@ public final class MainActivity extends Activity {
         space(wait, 10);
         TextView detail = label("正在验证账号与会话，成功后自动跳转。", 13, MUTED, false);
         detail.setGravity(Gravity.CENTER); wait.addView(detail);
+        addLoginUpdate(wait);
         wait.postDelayed(() -> {
             if (loginBusy) detail.setText("网络响应较慢，请稍候；超时后可返回重试。\n请检查手机网络或稍后重试。");
         }, 12000);
@@ -2204,6 +2207,12 @@ public final class MainActivity extends Activity {
         root.getChildAt(0).setVisibility(View.VISIBLE);
         nav.setVisibility(View.VISIBLE);
         screen = "account";
+    }
+
+    private void addLoginUpdate(LinearLayout parent) {
+        Button recovery = action("检查更新 / 修复安装", false);
+        recovery.setOnClickListener(v -> {if(openingLoginUpdate)return;openingLoginUpdate=true;startActivity(new Intent(this, LoginUpdateActivity.class));});
+        parent.addView(recovery);
     }
 
     private void showAccountProfile(JSONObject result, JSONArray posts, JSONArray bookmarks, JSONArray drafts, Exception[] failures) {

@@ -1,5 +1,9 @@
 # Android 修改标准与模块关联（v1.0.0）
 
+2026-12-02发布记录补充：PR #179独立本地Review审查`b469642878ed7b6af9531ec66ae9cbbf1836894b`，无可操作P0/P1/P2，当前head Android CI成功。1.0.5据实际证据补为`reviewed`，用户授权合并及先发GitHub，Gitee等待通知。只补录署名、说明和文档；最终增量及head CI仍须核对，发布者不预填，不修改已公开1.0.4 Tag或附件。
+
+2026-12-02：1.0.5本地候选为官方公网入口增加首TLS握手分段兼容，8处业务连接统一经`BusinessConnections.open()`，保持系统证书和主机名校验、原账号归属与超时；不得复制为全局不验证证书的工厂或HTTP重试。包装工厂必须复用以保留连接池，仅新TLS连接首段增加80ms等待。自定义业务源与Gitee/GitHub更新规则保持。按用户确认增加登录前正式版恢复更新，登录表单和等待页均有入口，其余页面保持。实际Android网络前后对照、最低版本及覆盖升级的验收边界见[1.0.5业务连接修复及更新恢复](android-v1.0.5-business-connection.md)。
+
 2026-12-01：1.0.4/code49修复旧业务域名失效，默认入口使用公网HTTPS站点；`ApiOrigins`在恢复会话前精确迁移旧默认设置，其他自定义地址保持。旧origin凭据不可跨域重放或重新绑定，新登录后不能再次清除。保留主题、模块、背景、历史和已有注销回执；业务入口迁移不能改变Gitee/GitHub更新源。网页已删除或修改的四份历史主题CSS按原发布源封存于`theme-renderer/legacy-web-styles.zip`，构建和指纹校验共用`theme_renderer_sources.py`；不得用删除校验或恢复线上网页文件解决构建依赖。范围、一次性标记、验证与发布边界见[1.0.4登录修复](android-v1.0.4-login-origin.md)。第二轮本地Review对`4566af9`确认首轮P2已修复且无新增P0/P1/P2，当前head Android CI成功。已补录真实reviewed记录，用户只授权合并；补录增量及最终head CI须核对，发布者仍留空，不创建Tag或发包。
 
 2026-11-24 范围纠正：用户两次所说的排名优化均为管理员社团题单 XCPC 计分板。1.0.2 曾误改普通排行榜，1.0.3 将其恢复为 `140bf49` 前的版本；紧凑筛选、列宽、姓名、每题总 AC 与总用时只作用于题单。默认不排名，选择排名使用服务端 `order=xcpc`，先比题数再比总用时，不能仅排当前页；`columns[].accepted_count` 必须为全题单汇总。原 `order=completed` 继续兼容旧客户端。现行行为、接口及后端部署边界见 [android-xcpc-scoreboard.md（题单计分板）](android-xcpc-scoreboard.md)，[1.0.2 布局说明](android-v1.0.2-compact-ranking.md)仅为历史记录。2026-11-25 第二轮本地 Review 对 `4959b2fb` 无新增 P0/P1/P2，上轮 P2确认修复；该提交三项CI成功。已按实际证据补录 `reviewed`，用户授权合并及先发 GitHub，Gitee等待通知；补录增量与最终head CI需核对，运行代码不再变更。
@@ -75,7 +79,7 @@
 | 入口 | 职责 | 修改时必须联查 |
 | --- | --- | --- |
 | `AcmApplication`、`ApiClient`、`SessionVault` | 进程共享会话、CSRF、权限、缓存和加密凭据 | 退出、切账号/服务、Activity 重建、禁止主线程等待网络锁 |
-| `LoginGate`、`MainActivity`与`AppUpdates` | 未登录 UI 门禁及会话失效回登录 | 未登录只显示登录表单；唯一例外是已有本机注销回执查询。隐藏顶栏/底栏/设置，内部子页启动或恢复不能旁路；登录前不显示更新弹窗，不能将客户端门禁当成后端鉴权 |
+| `LoginGate`、`MainActivity`、`LoginUpdateActivity`与`AppUpdates` | 未登录 UI 门禁、会话失效回登录及正式更新恢复 | 未登录只允许登录、已有本机注销回执查询和独立正式版恢复更新。登录表单及等待页均保留更新入口；只在恢复页及带明确恢复标记的正式下载页放行弹窗和系统安装确认。`admin_distribution`不能旁路；业务内容、完整设置、管理员测试版仍受门禁，更新源不得携带业务凭据 |
 | `GithubCredits`、`CreditsViews`、`AboutActivity`、`UpdateActivity`与`assets/releases/credits.json` | 版本负责人、评审协作、特别鸣谢与离线头像 | 主体与自动化职责分开，来源链接和快照日期保留；早期汇总评审注明范围，当前未完成评审留空；名单、头像、版本日志同步验证，维护交接见独立规范 |
 | `MainActivity`、`NavigationStack`、`PageMotion` | 首页/排名/题库/发帖/个人中心/账号设置及原生详情 | 五个平行栏目无动画，子页面右入/右出；临时快照取消与释放，`external_navigation`、详情返回、草稿归属、搜索入口防重 |
 | `SearchActivity`、`SearchModules`、`SearchHotPosts` | 搜索顶栏、首次聚焦、热搜、结果、模块设置和历史记录 | 热搜仅首批30条热门候选，按真实阅读量选至多4条；异步返回不抢输入焦点，搜索设置入口唯一，公开 ID、本人接口范围、缓存及模块独立失败 |

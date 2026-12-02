@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "capturedOn": "2026-12-01",
+  "capturedOn": "2026-12-02",
   "repository": "GiraffesLoveBeauty/ACM-Forever",
   "maintainers": [
     "MiaoJJ13445"
@@ -142,7 +142,7 @@
   "versions": {
     "1.0.4": {
       "pr": 178,
-      "status": "reviewed",
+      "status": "published",
       "uploaders": [
         "MiaoJJ13445"
       ],
@@ -152,11 +152,13 @@
       "reviewers": [
         "MiaoJJ13445"
       ],
-      "publishers": [],
+      "publishers": [
+        "github-actions[bot]"
+      ],
       "evidence": [
         "https://github.com/GiraffesLoveBeauty/ACM-Forever/pull/178"
       ],
-      "scope": "开发与提交：MiaoJJ13445；Review：MiaoJJ13445（独立窗口辅助的第二轮本地审查，2026-12-01，审查提交4566af987b147b1342924dac9543bf83ddcfd5db）。首轮P2确认修复，无新增P0/P1/P2，本地160项测试通过，同提交Android CI成功。该署名不等同GitHub人工APPROVED。"
+      "scope": "开发与提交：MiaoJJ13445；Review：MiaoJJ13445（独立窗口辅助的第二轮本地审查，2026-12-01，审查提交4566af987b147b1342924dac9543bf83ddcfd5db）。首轮P2确认修复，无新增P0/P1/P2，本地160项测试通过，同提交Android CI成功。该署名不等同GitHub人工APPROVED。 PR #178已合并；GitHub Tag Actions与Gitee同版八附件于2026-12-01发布并核验。发布后仍有原生客户端握手重置问题，由1.0.5单独修复。"
     },
     "1.0.3": {
       "pr": 175,
@@ -1096,6 +1098,24 @@
       "evidence": [
         "https://github.com/GiraffesLoveBeauty/ACM-Forever/pull/173"
       ]
+    },
+    "1.0.5": {
+      "pr": 179,
+      "status": "reviewed",
+      "uploaders": [
+        "MiaoJJ13445"
+      ],
+      "reviewRequesters": [
+        "MiaoJJ13445"
+      ],
+      "reviewers": [
+        "MiaoJJ13445"
+      ],
+      "publishers": [],
+      "evidence": [
+        "https://github.com/GiraffesLoveBeauty/ACM-Forever/pull/179"
+      ],
+      "scope": "开发与提交：MiaoJJ13445；Review发起及执行：MiaoJJ13445（独立窗口辅助的本地审查，2026-12-02，审查提交b469642878ed7b6af9531ec66ae9cbbf1836894b，无可操作P0/P1/P2）。本地报告PR179-v1.0.5-Review结果.md记录172项检查通过及当前head Android CI成功；用户已授权合并及先发GitHub，Gitee等待通知。Review署名不等同GitHub人工APPROVED。"
     }
   },
   "sources": [

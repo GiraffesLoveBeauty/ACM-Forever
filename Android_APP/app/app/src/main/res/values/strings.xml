@@ -6,4 +6,5 @@
     <string name="default_update_manifest_url" translatable="false">https://gitee.com/api/v5/repos/MJJ13445/ACM-Forever/releases/latest</string>
     <string name="feature_admin_title">手机便捷管理</string>
     <string name="feature_advanced_title">高级个性化</string>
+    <string name="update_acquired_modules">随 App 更新已下载模块</string>
 </resources>
