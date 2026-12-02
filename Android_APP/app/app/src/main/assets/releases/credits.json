@@ -1100,7 +1100,7 @@
       ]
     },
     "1.0.5": {
-      "pr": 0,
+      "pr": 179,
       "status": "development",
       "uploaders": [
         "MiaoJJ13445"
@@ -1108,8 +1108,10 @@
       "reviewRequesters": [],
       "reviewers": [],
       "publishers": [],
-      "evidence": [],
-      "scope": "开发与维护：MiaoJJ13445。公网连接兼容修复及登录前正式更新恢复的本地开发候选，尚未提交PR、完成Review或发布；其余页面及资源主题保持。"
+      "evidence": [
+        "https://github.com/GiraffesLoveBeauty/ACM-Forever/pull/179"
+      ],
+      "scope": "开发与维护：MiaoJJ13445。公网连接兼容修复及登录前正式更新恢复，PR #179等待独立Review，尚未合并或发布；其余页面及资源主题保持。"
     }
   },
   "sources": [
