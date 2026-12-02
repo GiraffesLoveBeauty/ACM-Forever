@@ -1,7 +1,23 @@
 {
   "schemaVersion": 1,
-  "currentVersionCode": 49,
+  "currentVersionCode": 50,
   "entries": [
+    {
+      "versionName": "1.0.5",
+      "versionCode": 50,
+      "recordDate": "2026-12-02",
+      "summary": "公网业务连接兼容修复。",
+      "changes": [
+        "修复部分原生客户端连接新公网入口时，TLS首个握手报文被重置的问题。",
+        "业务连接保留系统TLS、证书及主机名校验，兼容处理仅作用于官方业务域名。",
+        "登录、业务读取、头像、图片上传、题面PDF及注销回执共用连接入口。",
+        "保持页面、主题、猫娘素材、账号归属与Gitee优先/GitHub回退设置。"
+      ],
+      "notes": [
+        "本地开发候选，等待真实Review；未合并或发布。",
+        "登录前无法进入更新页时需手动覆盖安装；请保留旧数据。"
+      ]
+    },
     {
       "versionName": "1.0.4",
       "versionCode": 49,

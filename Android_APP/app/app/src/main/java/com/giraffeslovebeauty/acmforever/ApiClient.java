@@ -421,7 +421,7 @@ final class ApiClient {
     void downloadPdf(String platform,String problemId,java.io.File file) throws Exception {
         checkConnection();
         Snapshot owner=snapshot();URI uri=URI.create(owner.base+problemPath(platform,problemId)+"/statement.pdf");
-        HttpURLConnection connection=(HttpURLConnection)uri.toURL().openConnection();
+        HttpURLConnection connection=BusinessConnections.open(uri.toURL());
         connection.setConnectTimeout(10000);connection.setReadTimeout(30000);connection.setInstanceFollowRedirects(false);
         connection.setRequestProperty("Accept","application/pdf");
         attachCookies(connection,uri,owner);
@@ -504,7 +504,7 @@ final class ApiClient {
             uri=URI.create(captured.base+"/api/admin/android/releases/"+tag+(name==null?"/apk":"/assets/"+name));
         }
         // Cookie snapshot only: a large download must never hold the API monitor.
-        HttpURLConnection connection=(HttpURLConnection)uri.toURL().openConnection();
+        HttpURLConnection connection=BusinessConnections.open(uri.toURL());
         adminDownload=connection;
         connection.setInstanceFollowRedirects(false);connection.setConnectTimeout(10000);connection.setReadTimeout(310000);
         connection.setRequestProperty("Accept","application/octet-stream");connection.setRequestProperty("Cache-Control","no-store");
@@ -545,7 +545,7 @@ final class ApiClient {
         if (base.isEmpty() || path == null || !(path.startsWith("/uploads/avatars/") || path.equals("/assets/default-avatar.png"))) return null;
         URI address = URI.create(base).resolve(path);
         if (!address.getHost().equals(URI.create(base).getHost()) || !"https".equals(address.getScheme())) return null;
-        HttpURLConnection connection = (HttpURLConnection) address.toURL().openConnection();
+        HttpURLConnection connection = BusinessConnections.open(address.toURL());
         connection.setConnectTimeout(10000); connection.setReadTimeout(10000);
         connection.setInstanceFollowRedirects(false);
         try {
@@ -572,7 +572,7 @@ final class ApiClient {
     synchronized JSONObject uploadForumImage(long expected,byte[] image)throws Exception{
         if(expected!=sessionGeneration||!isLoggedIn())throw new IllegalStateException("登录账号已切换，上传已取消");checkConnection();
         if(image.length==0||image.length>5*1024*1024)throw new IllegalArgumentException("上传图片不能超过 5 MB");
-        Snapshot owner=snapshot();String boundary="acmforum"+java.util.UUID.randomUUID().toString().replace("-","");URI uri=URI.create(owner.base+"/api/forum/images");HttpURLConnection connection=(HttpURLConnection)uri.toURL().openConnection();
+        Snapshot owner=snapshot();String boundary="acmforum"+java.util.UUID.randomUUID().toString().replace("-","");URI uri=URI.create(owner.base+"/api/forum/images");HttpURLConnection connection=BusinessConnections.open(uri.toURL());
         connection.setRequestMethod("POST");connection.setConnectTimeout(10000);connection.setReadTimeout(60000);connection.setInstanceFollowRedirects(false);connection.setDoOutput(true);connection.setRequestProperty("X-CSRF-Token",owner.csrf);connection.setRequestProperty("Content-Type","multipart/form-data; boundary="+boundary);
         attachCookies(connection,uri,owner);
         try{try(OutputStream out=connection.getOutputStream()){out.write(("--"+boundary+"\r\nContent-Disposition: form-data; name=\"image\"; filename=\"image.webp\"\r\nContent-Type: image/webp\r\n\r\n").getBytes(StandardCharsets.UTF_8));out.write(image);out.write(("\r\n--"+boundary+"--\r\n").getBytes(StandardCharsets.UTF_8));}JSONObject result=(JSONObject)readResult(connection,uri,owner);ForumImages.markdown(result.getString("url"));return result;}finally{connection.disconnect();}
@@ -588,7 +588,7 @@ final class ApiClient {
         Snapshot owner=snapshot();String boundary = "acmforever" + System.currentTimeMillis();
         URL url = new URL(owner.base + "/api/me/avatar");
         URI uri = url.toURI();
-        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        HttpURLConnection connection = BusinessConnections.open(url);
         connection.setRequestMethod("POST");
         connection.setConnectTimeout(10000);
         connection.setReadTimeout(10000);
@@ -636,7 +636,7 @@ final class ApiClient {
     /** Receipt credentials are narrowly scoped: never attach normal cookies/CSRF or accept Set-Cookie. */
     JSONObject closureReceipt(AccountClosure.Ticket ticket) throws Exception {
         if (!networkAvailable.getAsBoolean()) throw new NoNetworkException();
-        HttpURLConnection connection = (HttpURLConnection) new URL(ticket.origin + "/api/account-closures/" + ticket.requestId).openConnection();
+        HttpURLConnection connection = BusinessConnections.open(new URL(ticket.origin + "/api/account-closures/" + ticket.requestId));
         connection.setConnectTimeout(10000); connection.setReadTimeout(10000); connection.setInstanceFollowRedirects(false);
         connection.setRequestProperty("Accept", "application/json"); connection.setRequestProperty("Cache-Control", "no-store");
         connection.setRequestProperty("X-Closure-Receipt", ticket.token);
@@ -655,7 +655,7 @@ final class ApiClient {
         Snapshot owner=snapshot();
         URL url = new URL(owner.base + path);
         URI uri = url.toURI();
-        HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        HttpURLConnection connection = BusinessConnections.open(url);
         connection.setRequestMethod(method);
         // Fail quickly when the business server is unreachable;
         // keep the longer read timeout below for a slow but usable server.
@@ -705,7 +705,7 @@ final class ApiClient {
     boolean isCommunityMedia(String address){try{URI uri=new URI(address),base=new URI(baseUrl);String path=uri.getRawPath(),query=uri.getRawQuery();return "https".equals(uri.getScheme())&&java.util.Objects.equals(uri.getHost(),base.getHost())&&(uri.getPort()<0?443:uri.getPort())==(base.getPort()<0?443:base.getPort())&&uri.getUserInfo()==null&&uri.getFragment()==null&&path!=null&&path.matches("/api/forum/images/[a-f0-9]{32}")&&(query==null||"variant=thumb".equals(query));}catch(Exception ignored){return false;}}
     Media communityMedia(String address)throws Exception{
         Snapshot owner=snapshot();if(!isCommunityMedia(address))throw new IllegalArgumentException("图片地址不属于当前社区");String key=owner.base+"/"+owner.generation+"/"+address;
-        synchronized(stateLock){Media cached=media.get(key);if(cached!=null)return cached;}checkConnection();URL url=new URL(address);HttpURLConnection connection=(HttpURLConnection)url.openConnection();connection.setInstanceFollowRedirects(false);connection.setConnectTimeout(10000);connection.setReadTimeout(10000);
+        synchronized(stateLock){Media cached=media.get(key);if(cached!=null)return cached;}checkConnection();URL url=new URL(address);HttpURLConnection connection=BusinessConnections.open(url);connection.setInstanceFollowRedirects(false);connection.setConnectTimeout(10000);connection.setReadTimeout(10000);
         attachCookies(connection,url.toURI(),owner);
         try{int status=connection.getResponseCode();if(status!=200)throw new ApiException(status,"图片读取失败",status==404);String mime=connection.getContentType();if(mime==null)throw new MediaFormatException("图片缺少格式");mime=mime.split(";",2)[0].trim().toLowerCase(java.util.Locale.ROOT);if(!java.util.Arrays.asList("image/png","image/jpeg","image/webp","image/gif").contains(mime))throw new MediaFormatException("不支持的图片格式");
             java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();try(InputStream in=connection.getInputStream()){byte[] buffer=new byte[8192];int count;while((count=in.read(buffer))!=-1){if(bytes.size()+count>8*1024*1024)throw new MediaFormatException("图片超过 8 MB");bytes.write(buffer,0,count);}}
