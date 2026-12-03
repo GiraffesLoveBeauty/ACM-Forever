@@ -45,6 +45,44 @@ const stats = computed(() => {
     ],
   ];
 });
+/* 战绩卡：Codeforces / 洛谷 切换展示 */
+const BATTLE_PLATFORMS = [
+  { id: 'codeforces', label: 'Codeforces' },
+  { id: 'luogu', label: '洛谷' },
+];
+const battlePlatform = ref('codeforces');
+const SYNC_LABELS = {
+  success: '已同步',
+  never: '未同步',
+  running: '同步中',
+  queued: '排队中',
+  failed: '同步失败',
+  disabled: '已停用',
+};
+const battle = computed(() => {
+  const platform = battlePlatform.value;
+  const meta = BATTLE_PLATFORMS.find((item) => item.id === platform);
+  const counts = profile.value?.platform_counts || {};
+  const binding = (profile.value?.bindings || []).find((item) => item.platform === platform) || {};
+  const recent = (profile.value?.recent_ac || []).find((item) => item.platform === platform);
+  const solved = counts[platform] || 0;
+  const total = profile.value?.total_count || 0;
+  return {
+    platform,
+    label: meta ? meta.label : platform,
+    solved,
+    bound: binding.binding_status === 'bound',
+    account: binding.account || '',
+    syncLabel: SYNC_LABELS[binding.sync_status] || '未同步',
+    recent: recent ? recent.problem_name || recent.problem_id || '—' : '—',
+    recentTime: recent && recent.submit_time ? date(recent.submit_time) : '',
+    share: total > 0 ? Math.round((solved / total) * 100) : 0,
+  };
+});
+function pickBattlePlatform(id) {
+  battlePlatform.value = id;
+}
+
 function clearPreview() {
   if (preview.value) URL.revokeObjectURL(preview.value);
   preview.value = '';
@@ -174,6 +212,43 @@ onBeforeUnmount(() => {
         <div class="value">{{ count }}</div>
         <small>已通过题目</small>
       </div>
+    </section>
+    <section class="battle-card" aria-labelledby="battle-title">
+      <header class="battle-head">
+        <div class="battle-heading">
+          <p class="battle-kicker">战绩卡</p>
+          <h2 id="battle-title">{{ battle.label }} 战绩</h2>
+        </div>
+        <div class="battle-switch" role="group" aria-label="切换战绩平台">
+          <button
+            v-for="platform in BATTLE_PLATFORMS"
+            :key="platform.id"
+            type="button"
+            class="battle-tab"
+            :class="{ active: battlePlatform === platform.id }"
+            :aria-pressed="battlePlatform === platform.id"
+            @click="pickBattlePlatform(platform.id)"
+          >
+            {{ platform.label }}
+          </button>
+        </div>
+      </header>
+      <div class="battle-body">
+        <div class="battle-score">
+          <span class="battle-value">{{ battle.solved }}</span>
+          <span class="battle-unit">已通过题目</span>
+          <span v-if="profile?.total_count" class="battle-share">占全部 AC {{ battle.share }}%</span>
+        </div>
+        <dl class="battle-meta">
+          <div><dt>绑定账号</dt><dd>{{ battle.account || '未绑定' }}</dd></div>
+          <div><dt>同步状态</dt><dd>{{ battle.syncLabel }}</dd></div>
+          <div><dt>最近 AC</dt><dd>{{ battle.recent }}</dd></div>
+          <div><dt>通过时间</dt><dd>{{ battle.recentTime || '—' }}</dd></div>
+        </dl>
+      </div>
+      <p v-if="!battle.bound" class="battle-hint">
+        该平台还没有绑定账号，绑定并同步后这里会显示历史战绩。
+      </p>
     </section>
     <section class="community-panel">
       <div class="panel-heading"><h2>训练与题目</h2></div>
@@ -344,6 +419,126 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.battle-card {
+  margin-top: 16px;
+  padding: 20px 22px 18px;
+  border: 1px solid var(--gh-border, #d5dfda);
+  border-radius: var(--gh-radius, 10px);
+  background: var(--gh-panel, #fffefa);
+}
+.battle-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.battle-kicker {
+  margin: 0 0 4px;
+  font-size: 11px;
+  letter-spacing: .12em;
+  color: var(--gh-fg-muted, #566b6a);
+}
+.battle-heading h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 750;
+  color: var(--gh-fg, #1d3738);
+}
+.battle-switch {
+  display: inline-flex;
+  padding: 3px;
+  gap: 3px;
+  border: 1px solid var(--gh-border, #d5dfda);
+  border-radius: 999px;
+  background: var(--gh-canvas-inset, #e7ece8);
+}
+.battle-tab {
+  border: 0;
+  background: transparent;
+  color: var(--gh-fg-muted, #566b6a);
+  font-size: 12.5px;
+  font-weight: 650;
+  padding: 6px 14px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease;
+}
+.battle-tab:hover {
+  background: var(--gh-hover-bg, #e8efcf);
+  color: var(--gh-fg, #1d3738);
+}
+.battle-tab.active {
+  background: rgb(var(--gh-accent-rgb));
+  color: var(--on-accent, #1d3738);
+}
+.battle-body {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+  margin-top: 16px;
+  flex-wrap: wrap;
+}
+.battle-score {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.battle-value {
+  font-family: var(--font-display, inherit);
+  font-size: 42px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--gh-fg, #1d3738);
+}
+.battle-unit {
+  font-size: 13px;
+  color: var(--gh-fg-muted, #566b6a);
+}
+.battle-share {
+  font-size: 12px;
+  color: var(--gh-fg-subtle, #7c8f8a);
+}
+.battle-meta {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px 20px;
+  margin: 0;
+  flex: 1 1 420px;
+}
+.battle-meta div {
+  min-width: 0;
+}
+.battle-meta dt {
+  font-size: 11px;
+  letter-spacing: .08em;
+  color: var(--gh-fg-subtle, #7c8f8a);
+  margin-bottom: 3px;
+}
+.battle-meta dd {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--gh-fg, #1d3738);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.battle-hint {
+  margin: 14px 0 0;
+  font-size: 12px;
+  color: var(--gh-fg-muted, #566b6a);
+}
+@media (max-width: 900px) {
+  .battle-meta { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .battle-value { font-size: 34px; }
+}
+@media (max-width: 480px) {
+  .battle-card { padding: 16px 14px; }
+  .battle-meta { grid-template-columns: minmax(0, 1fr); }
+}
 .account-security-panel {
   padding: 24px;
   margin-top: 24px;
