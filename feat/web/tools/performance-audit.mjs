@@ -19,7 +19,7 @@ export const defaultScenarios = [
     path: '/wiki.html',
     ready: '.wiki-hero, .wiki-page-heading, .wiki-reader-layout, .wiki-empty',
   },
-  { path: '/leaderboard.html', ready: '.community-table-wrap[aria-busy="false"] tbody tr' },
+  { path: '/leaderboard.html', ready: '.leaderboard-main [aria-busy="false"] tbody tr' },
 ];
 
 export async function audit({

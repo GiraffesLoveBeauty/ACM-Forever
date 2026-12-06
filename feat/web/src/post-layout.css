@@ -153,7 +153,7 @@ html body.endfield-design .forum-feed-posts-grid > .forum-post-card {
   row-gap: 0;
 }
 body.endfield-design .forum-post-layout {
-  width: min(94vw, 1200px);
+  width: min(94%, 1200px);
 }
 body.endfield-design .forum-post-columns {
   display: grid;
