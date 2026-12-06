@@ -4,7 +4,7 @@ for (const authFirst of [false, true]) {
   for (const [target, endpoint, content] of [
     ['/index.html', '/api/forum/posts', '.forum-post-card'],
     ['/post.html?id=1', '/api/forum/posts/1', '.forum-article-header h1'],
-    ['/leaderboard.html', '/api/community/leaderboard', '.community-table tbody tr'],
+    ['/leaderboard.html', '/api/community/leaderboard', '.leaderboard-main table tbody tr'],
   ]) {
     test(`${target} loads when ${authFirst ? 'authentication' : 'public data'} finishes first`, async ({
       page,
@@ -28,8 +28,11 @@ for (const authFirst of [false, true]) {
         expect(response?.status()).toBe(200);
         const { rows } = await response.json();
         expect(rows.length).toBeGreaterThan(0);
-        await expect(visible.locator('.rank-member-name')).toHaveText(rows[0].name);
-        await expect(visible.locator('.rank-total')).toHaveText(String(rows[0].total_count));
+        const [firstRow] = rows;
+        await expect(visible.getByText(firstRow.name, { exact: true })).toBeVisible();
+        await expect(visible.locator('.rank-total-cell > b')).toHaveText(
+          Number(firstRow.total_count).toLocaleString('en-US'),
+        );
       }
       const authGate = new Promise((resolve) => {
         releaseAuth = resolve;
