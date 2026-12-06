@@ -317,7 +317,8 @@ class MemberTrainingTests(unittest.IsolatedAsyncioTestCase):
             profile=await (await client.get('/api/me/profile')).get_json()
             cf=next(row for row in profile['bindings'] if row['platform']=='codeforces')
             self.assertEqual(cf['sync_status'],'failed');self.assertTrue(cf['self_service'])
-            self.assertTrue(all(not row['self_service'] for row in profile['bindings'] if row['platform']!='codeforces'))
+            self.assertTrue(all(not row['self_service'] for row in profile['bindings'] if row['platform'] not in ('codeforces','atcoder')))
+            self.assertTrue(all(row['self_service'] for row in profile['bindings'] if row['platform'] in ('codeforces','atcoder')))
             for url in ['/auth-unavailable.html?next=%2Fhome.html','/forbidden.html']:
                 self.assertEqual((await client.get(url)).status_code,200)
             denied=await client.get('/admin.html');self.assertEqual(denied.status_code,403);self.assertIn('id="app"',await denied.get_data(as_text=True))
