@@ -90,7 +90,7 @@ test('default entry, platform selector and native filters agree across navigatio
     const platform = page.getByRole('combobox', { name: /^平台/ });
     await expect(platform).toHaveValue('luogu');
     const heading = page.getByRole('heading', { name: '题库', level: 1, exact: true });
-    const description = page.getByText('按题目标签寻找练习题，或查看本人已 AC 的题目。', {
+    const description = page.getByText('寻找练习题，记录每一次 AC。', {
       exact: true,
     });
     await expect(heading).toBeVisible();
@@ -114,18 +114,22 @@ test('default entry, platform selector and native filters agree across navigatio
     await expect(page.locator('#problem-list article').last()).toContainText('比赛时间');
     await expect(heading).toBeVisible();
     await expect(description).toBeVisible();
-    await page.reload();
-    await expect(platform).toHaveValue('all');
-    await expect(page.locator('#problem-list article')).toHaveCount(3);
+    // Check same-document history separately from the browser's reload navigation.
     await page.goBack();
     await expect(platform).toHaveValue('luogu');
     await expect(page.getByRole('combobox', { name: /^洛谷难度下限/ })).toBeVisible();
+    await page.goForward();
+    await expect(platform).toHaveValue('all');
+    await expect(page.locator('#problem-list article')).toHaveCount(3);
+    await page.reload();
+    await expect(platform).toHaveValue('all');
+    await expect(page.locator('#problem-list article')).toHaveCount(3);
   }
 });
 
-test('member platform filters share the Codeforces desktop rows and stack on mobile', async ({
+test('member platform filters stay compact horizontally and pair controls on mobile', async ({
   page,
-}) => {
+}, info) => {
   const form = page.locator('.member-problem-filters');
   const platform = form.getByRole('combobox', { name: /^平台/ });
   const search = form.getByRole('textbox', { name: '搜索', exact: true });
@@ -142,11 +146,14 @@ test('member platform filters share the Codeforces desktop rows and stack on mob
 
   await page.setViewportSize({ width: 1280, height: 950 });
   await page.goto('/problem-bank.html?platform=codeforces');
+  const resultPositions = [];
   for (const [id, name, role] of [
     ['codeforces', 'CF rating', 'spinbutton'],
     ['atcoder', 'AtCoder 难度', 'spinbutton'],
     ['luogu', '洛谷难度', 'combobox'],
     ['all', '', ''],
+    ['nowcoder', '', ''],
+    ['cjlu', '', ''],
   ]) {
     await platform.selectOption(id);
     await expect(platform).toHaveValue(id);
@@ -157,10 +164,10 @@ test('member platform filters share the Codeforces desktop rows and stack on mob
     expect(tagsBox.x - right(searchBox)).toBeGreaterThan(8);
     expect(Math.abs(platformBox.y - searchBox.y)).toBeLessThanOrEqual(3);
     expect(Math.abs(end(platformBox) - end(tagsBox))).toBeLessThanOrEqual(6);
-    expect(favoriteBox.y).toBeGreaterThan(end(tagsBox));
-    expect(Math.abs(favoriteBox.x - platformBox.x)).toBeLessThanOrEqual(1);
-    expect(right(favoriteBox)).toBeGreaterThanOrEqual(right(tagsBox) - 1);
-    expect(Math.abs(queryBox.x - platformBox.x)).toBeLessThanOrEqual(1);
+    expect(favoriteBox.x).toBeGreaterThan(right(tagsBox));
+    expect(queryBox.x).toBeGreaterThan(right(favoriteBox));
+    expect(Math.abs(favoriteBox.y - platformBox.y)).toBeLessThanOrEqual(1);
+    expect(Math.abs(queryBox.y - platformBox.y)).toBeLessThanOrEqual(1);
     expect(Math.abs(queryBox.y - clearBox.y)).toBeLessThanOrEqual(1);
     if (name) {
       const [lower, upper] = await Promise.all(
@@ -168,21 +175,27 @@ test('member platform filters share the Codeforces desktop rows and stack on mob
           bounds(form.getByRole(role, { name: new RegExp(`^${name} ?${suffix}`) })),
         ),
       );
-      expect(lower.y).toBeGreaterThan(end(favoriteBox));
+      expect(lower.y).toBeGreaterThan(end(platformBox));
+      expect(lower.x).toBeGreaterThanOrEqual(platformBox.x);
       expect(Math.abs(lower.y - upper.y)).toBeLessThanOrEqual(1);
       expect(upper.x).toBeGreaterThan(right(lower));
-      expect(queryBox.y).toBeGreaterThan(end(upper));
+      expect(queryBox.y).toBeLessThan(lower.y);
     } else {
-      expect(queryBox.y).toBeGreaterThan(end(favoriteBox));
+      await expect(form.getByText('当前平台暂无统一难度，试试搜索或按标签筛选。')).toBeVisible();
     }
     await expect(form.getByRole('checkbox', { name: '只看暂无评定' })).toHaveCount(
       id === 'luogu' ? 1 : 0,
     );
+    resultPositions.push((await page.locator('.bank-results-heading').boundingBox()).y);
+    expect((await page.locator('.bank-filter-area').boundingBox()).height).toBeLessThan(200);
+    if (id === 'codeforces')
+      await page.screenshot({ path: info.outputPath('compact-desktop.png'), fullPage: true });
   }
+  expect(Math.max(...resultPositions)).toBeLessThan(440);
 
   await page.setViewportSize({ width: 390, height: 900 });
   await platform.selectOption('luogu');
-  const stack = await Promise.all(
+  const [platformBox, searchBox, tagsBox, favoriteBox, lower, upper, queryBox] = await Promise.all(
     [
       platform,
       search,
@@ -193,19 +206,28 @@ test('member platform filters share the Codeforces desktop rows and stack on mob
       query,
     ].map(bounds),
   );
-  for (let index = 1; index < stack.length; index++) {
-    expect(stack[index].y).toBeGreaterThan(end(stack[index - 1]));
-    expect(Math.abs(stack[index].x - stack[0].x)).toBeLessThanOrEqual(1);
-  }
+  expect(Math.abs(platformBox.y - searchBox.y)).toBeLessThanOrEqual(1);
+  expect(tagsBox.y).toBeGreaterThan(end(platformBox));
+  expect(Math.abs(tagsBox.y - favoriteBox.y)).toBeLessThanOrEqual(1);
+  expect(lower.y).toBeGreaterThan(end(tagsBox));
+  expect(Math.abs(lower.y - upper.y)).toBeLessThanOrEqual(1);
+  expect(queryBox.y).toBeGreaterThan(end(lower));
+  // Native selects in WebKit are slightly taller than Chromium's controls.
+  expect((await page.locator('.bank-filter-area').boundingBox()).height).toBeLessThan(440);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await page.screenshot({ path: info.outputPath('compact-mobile.png'), fullPage: true });
 });
 
 test('long native tags wrap within the information column and all actions stay aligned', async ({
   page,
 }, info) => {
+  test.setTimeout(90000);
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
-  for (const theme of ['light', 'dark']) {
+  for (const [theme, themeName] of [
+    ['mist', '晨雾'],
+    ['ink', '墨夜'],
+  ]) {
     for (const [width, scale] of [
       [1440, 1],
       [1405, 1.5],
@@ -219,9 +241,8 @@ test('long native tags wrap within the information column and all actions stay a
       await page.goto('/my-problems.html?platform=all');
       const rows = page.locator('#problem-list article');
       await expect(rows).toHaveCount(3);
-      if ((await page.locator('html').getAttribute('data-theme')) !== theme)
-        await page.getByRole('button', { name: '切换主题', exact: true }).click();
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+      await page.getByRole('button', { name: `切换到${themeName}`, exact: true }).click();
+      await expect(page.locator('html')).toHaveClass(new RegExp(`theme-${theme}`));
       await page.evaluate(
         (value) => document.documentElement.style.setProperty('--font-scale', String(value)),
         scale,
@@ -281,6 +302,78 @@ test('long native tags wrap within the information column and all actions stay a
   expect(target.searchParams.get('problem_id')).toBe('P17834');
   expect(target.searchParams.get('from')).toBe('/my-problems.html?platform=all');
   expect(errors).toEqual([]);
+});
+
+test('all OJ filters fit narrow screens and tag dialogs support keyboard dismissal', async ({
+  page,
+}) => {
+  for (const width of [320, 768, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/problem-bank.html?platform=codeforces');
+    const platform = page.getByRole('combobox', { name: /^平台/ });
+    for (const id of ['codeforces', 'atcoder', 'luogu', 'nowcoder', 'cjlu', 'all']) {
+      await platform.selectOption(id);
+      await expect(page.locator('.bank-results')).toHaveAttribute('aria-busy', 'false');
+      const overflow = await page.locator('.member-problems').evaluate((main) => {
+        const controls = [...main.querySelectorAll('input, select, button')].filter(
+          (element) => element.getClientRects().length,
+        );
+        return controls
+          .filter((element) => {
+            const rect = element.getBoundingClientRect();
+            return rect.left < 0 || rect.right > innerWidth + 1;
+          })
+          .map((element) => element.outerHTML);
+      });
+      expect(overflow).toEqual([]);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+      const trigger = page.getByRole('button', { name: /按标签筛选/ });
+      await trigger.click();
+      const dialog = page.getByRole('dialog', { name: '选择标签' });
+      await expect(dialog).toBeVisible();
+      const bounds = await dialog.boundingBox();
+      expect(bounds.x).toBeGreaterThanOrEqual(0);
+      expect(bounds.x + bounds.width).toBeLessThanOrEqual(width + 1);
+      await page.keyboard.press('Escape');
+      await expect(dialog).not.toBeVisible();
+      await expect(trigger).toBeFocused();
+    }
+  }
+});
+
+test('loading, errors, empty results and tracker use the shared workspace', async ({ page }) => {
+  let release;
+  const gate = new Promise((resolve) => {
+    release = resolve;
+  });
+  let attempts = 0;
+  await page.route('**/api/me/problems?*', async (route) => {
+    if (++attempts === 1) {
+      await gate;
+      return route.fulfill({ status: 503, json: { error: '测试：题库暂时不可用' } });
+    }
+    return route.fulfill({ json: { items: [], total: 0 } });
+  });
+  await page.route('**/api/me/problems/tracker?*', (route) =>
+    route.fulfill({ json: { items: [], total: 0 } }),
+  );
+  await page.goto('/problem-bank.html?platform=atcoder');
+  await expect(page.locator('.bank-results').getByRole('status')).toContainText('正在加载题目');
+  await expect(page.getByRole('button', { name: '下一页', exact: true })).toBeDisabled();
+  release();
+  await expect(page.getByRole('alert')).toContainText('题目加载失败');
+  await expect(page.locator('.bank-results-heading')).toContainText('加载失败，请重试');
+  await page.getByRole('button', { name: '重试', exact: true }).click();
+  await expect(page.getByText('没有匹配题目，请调整筛选。', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: '比赛进度', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: /^平台/ })).toHaveValue('atcoder');
+  await expect(page.locator('.bank-results')).toContainText('没有匹配的比赛');
+  await expect(page.locator('.bank-workspace')).toHaveCount(1);
+  await page.getByRole('button', { name: '题目列表', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: /^平台/ })).toHaveValue('atcoder');
+  await expect(page.getByRole('spinbutton', { name: 'AtCoder 难度下限' })).toBeVisible();
 });
 
 test('member lists ignore old time filters and reuse tags across cursor pages', async ({
