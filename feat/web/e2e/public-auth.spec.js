@@ -4,7 +4,11 @@ for (const authFirst of [false, true]) {
   for (const [target, endpoint, content] of [
     ['/index.html', '/api/forum/posts', '.forum-post-card'],
     ['/post.html?id=1', '/api/forum/posts/1', '.forum-article-header h1'],
-    ['/leaderboard.html', '/api/community/leaderboard', '.leaderboard-summary b:has-text("名成员")'],
+    [
+      '/leaderboard.html',
+      '/api/community/leaderboard',
+      '.rank-member-name:text-is("ProfileCF_0")',
+    ],
   ]) {
     test(`${target} loads when ${authFirst ? 'authentication' : 'public data'} finishes first`, async ({
       page,
