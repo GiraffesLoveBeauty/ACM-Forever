@@ -48,7 +48,9 @@ for (const authFirst of [false, true]) {
         await expect.poll(() => requests).toBe(1);
         if (!authFirst) await expect(page.locator(content).first()).toBeVisible();
         releaseAuth();
-        await expect(page.getByRole('link', { name: '账户中心', exact: true })).toBeVisible();
+        await expect(
+          page.getByRole('banner').getByRole('button', { name: '退出', exact: true }),
+        ).toBeVisible();
         await expect.poll(() => requests).toBe(2);
         releaseData();
         await expect(page.locator(content).first()).toBeVisible();
