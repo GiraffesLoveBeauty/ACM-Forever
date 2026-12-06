@@ -565,7 +565,7 @@ test('blank forum upload creates its own draft without requiring text first', as
 
 test('handbook overview shows numbered subcategories, public counts and a real start-reading link', async () => {
   await mount(null, '/wiki.html');
-  const sidebar = q('.wiki-layout > .wiki-categories');
+  const sidebar = q('.wiki-category-panel .wiki-categories');
   assert.equal(sidebar.querySelectorAll('.wiki-category').length, 1);
   assert.ok(sidebar.textContent.includes('1 个小类 · 1 篇文章'));
   assert.ok(q('.wiki-subcategory').textContent.includes('01'));
@@ -1104,4 +1104,130 @@ test('empty navigation and empty category results have explicit readable states'
   await router.push('/wiki.html?category=2');
   await settle();
   assert.ok(host.textContent.includes('暂无已发布内容'));
+});
+
+test('Wiki sidebars resize independently and preserve widths when collapsed or remounted', async () => {
+  await mount(null, '/wiki.html?slug=dsu');
+  calls.length = 0;
+  const pointer = (target, type, x) => {
+    const event = new dom.window.MouseEvent(type, { bubbles: true, button: 0, clientX: x });
+    Object.defineProperty(event, 'pointerId', { value: 7 });
+    target.dispatchEvent(event);
+  };
+  pointer(q('.wiki-category-panel .wiki-panel-resizer'), 'pointerdown', 100);
+  pointer(window, 'pointermove', 180);
+  pointer(window, 'pointerup', 180);
+  await settle();
+  assert.equal(q('.wiki-category-panel').style.width, '300px');
+  assert.equal(q('.wiki-toc-panel').style.width, '220px');
+  pointer(q('.wiki-toc-panel .wiki-panel-resizer'), 'pointerdown', 500);
+  pointer(window, 'pointermove', 450);
+  pointer(window, 'pointerup', 450);
+  await settle();
+  assert.equal(q('.wiki-toc-panel').style.width, '270px');
+  assert.equal(document.documentElement.classList.contains('wiki-panel-resizing'), false);
+  q('[aria-label="收起分类导航"]').click();
+  await settle();
+  assert.equal(q('.wiki-category-panel').style.width, '36px');
+  assert.equal(q('[aria-label="展开分类导航"]').getAttribute('aria-expanded'), 'false');
+  assert.equal(q('.wiki-toc-panel').classList.contains('is-collapsed'), false);
+  q('[aria-label="收起文章目录"]').click();
+  await settle();
+  assert.equal(q('.wiki-toc-panel').classList.contains('is-collapsed'), true);
+  assert.equal(wikiCalls().length, 0);
+  await router.push('/elsewhere');
+  await router.push('/wiki.html?slug=dsu');
+  await settle();
+  assert.ok(q('.wiki-category-panel.is-collapsed'));
+  assert.ok(q('.wiki-toc-panel.is-collapsed'));
+  q('[aria-label="展开分类导航"]').click();
+  q('[aria-label="展开文章目录"]').click();
+  await settle();
+  assert.equal(q('.wiki-category-panel').style.width, '300px');
+  assert.equal(q('.wiki-toc-panel').style.width, '270px');
+});
+
+test('Wiki sidebar keyboard controls clamp widths and Escape cancels an active drag', async () => {
+  await mount(null, '/wiki.html?slug=dsu');
+  const left = q('.wiki-category-panel .wiki-panel-resizer');
+  const right = q('.wiki-toc-panel .wiki-panel-resizer');
+  const key = async (target, value, shiftKey = false) => {
+    target.dispatchEvent(
+      new dom.window.KeyboardEvent('keydown', { key: value, shiftKey, bubbles: true }),
+    );
+    await settle();
+  };
+  await key(left, 'Home');
+  assert.equal(q('.wiki-category-panel').style.width, '160px');
+  await key(left, 'ArrowLeft');
+  assert.equal(q('.wiki-category-panel').style.width, '160px');
+  await key(left, 'End');
+  assert.equal(q('.wiki-category-panel').style.width, '480px');
+  await key(left, 'ArrowLeft', true);
+  assert.equal(q('.wiki-category-panel').style.width, '440px');
+  await key(right, 'ArrowLeft');
+  assert.equal(q('.wiki-toc-panel').style.width, '230px');
+  await key(right, 'ArrowRight');
+  assert.equal(q('.wiki-toc-panel').style.width, '220px');
+  left.dispatchEvent(new dom.window.MouseEvent('pointerdown', { button: 0, clientX: 100 }));
+  window.dispatchEvent(new dom.window.MouseEvent('pointermove', { clientX: 130 }));
+  await settle();
+  assert.equal(q('.wiki-category-panel').style.width, '470px');
+  await key(window, 'Escape');
+  assert.equal(q('.wiki-category-panel').style.width, '440px');
+  assert.equal(document.documentElement.classList.contains('wiki-panel-resizing'), false);
+  left.dispatchEvent(new dom.window.MouseEvent('pointerdown', { button: 0, clientX: 100 }));
+  window.dispatchEvent(new dom.window.MouseEvent('pointermove', { clientX: 120 }));
+  window.dispatchEvent(new dom.window.Event('blur'));
+  await settle();
+  assert.equal(q('.wiki-category-panel').style.width, '460px');
+  assert.equal(document.documentElement.classList.contains('wiki-panel-resizing'), false);
+  window.dispatchEvent(new dom.window.MouseEvent('pointermove', { clientX: 200 }));
+  await settle();
+  assert.equal(q('.wiki-category-panel').style.width, '460px');
+  left.dispatchEvent(new dom.window.MouseEvent('pointerdown', { button: 0, clientX: 100 }));
+  await router.push('/elsewhere');
+  await settle();
+  assert.equal(document.documentElement.classList.contains('wiki-panel-resizing'), false);
+  const saved = localStorage.getItem('acm-wiki-panels-v1');
+  window.dispatchEvent(new dom.window.MouseEvent('pointermove', { clientX: 200 }));
+  await settle();
+  assert.equal(localStorage.getItem('acm-wiki-panels-v1'), saved);
+});
+
+test('Wiki panel preferences reject invalid values and tolerate unavailable storage', async () => {
+  const { loadWikiPanels, saveWikiPanels } = await import('../src/lib/wiki-panels.js');
+  localStorage.setItem('acm-wiki-panels-v1', '{invalid');
+  assert.deepEqual(loadWikiPanels(), {
+    left: { width: 220, collapsed: false },
+    right: { width: 220, collapsed: false },
+  });
+  localStorage.setItem(
+    'acm-wiki-panels-v1',
+    JSON.stringify({
+      left: { width: -100, collapsed: 'true' },
+      right: { width: 9000, collapsed: true },
+    }),
+  );
+  assert.deepEqual(loadWikiPanels(), {
+    left: { width: 160, collapsed: false },
+    right: { width: 480, collapsed: true },
+  });
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  try {
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      get() {
+        throw new Error('Storage disabled');
+      },
+    });
+    assert.doesNotThrow(() => saveWikiPanels(loadWikiPanels()));
+    await mount(null, '/wiki.html?slug=dsu');
+    q('[aria-label="收起分类导航"]').click();
+    await settle();
+    assert.ok(q('.wiki-category-panel.is-collapsed'));
+    assert.ok(host.textContent.includes('公开正文'));
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', descriptor);
+  }
 });

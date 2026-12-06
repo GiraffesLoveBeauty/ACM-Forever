@@ -1649,3 +1649,70 @@ html.github-design body .wiki-shell .wiki-search > .btn {
     min-height: 36px;
   }
 }
+
+/* Independently resizable navigation and article outline. */
+.wiki-shell .wiki-layout,
+.wiki-shell .wiki-reader-layout {
+  display: flex;
+  align-items: flex-start;
+  gap: 24px;
+}
+.wiki-shell .wiki-layout::before {
+  display: none;
+}
+.wiki-shell .wiki-content,
+.wiki-shell .wiki-reader-main {
+  flex: 1;
+  min-width: 0;
+}
+.wiki-shell .wiki-reader-main {
+  width: auto;
+}
+.wiki-shell .wiki-category-panel .wiki-categories,
+.wiki-shell .wiki-toc-panel .wiki-toc {
+  position: static;
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border: 0;
+}
+.wiki-shell .wiki-category-panel .wiki-nav-label {
+  display: none;
+}
+.wiki-shell .wiki-toc-panel .wiki-toc a.active {
+  margin-left: 0;
+  padding-left: 8px;
+}
+.wiki-shell .wiki-toc-panel .wiki-toc a.nested.active {
+  padding-left: 12px;
+}
+html.wiki-panel-resizing,
+html.wiki-panel-resizing * {
+  cursor: col-resize !important;
+  user-select: none !important;
+}
+@media (max-width: 1100px) {
+  .wiki-shell .wiki-reader-layout {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .wiki-shell .wiki-toc-panel {
+    display: none;
+    order: -1;
+  }
+  .wiki-shell .wiki-toc-panel.is-mobile-open,
+  .wiki-shell .wiki-toc-panel .wiki-toc {
+    display: block;
+  }
+  .wiki-shell .wiki-reader-main {
+    width: 100%;
+  }
+}
+@media (max-width: 736px) {
+  .wiki-shell .wiki-layout {
+    display: block;
+  }
+  .wiki-shell .wiki-category-panel {
+    display: none;
+  }
+}

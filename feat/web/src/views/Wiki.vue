@@ -5,6 +5,8 @@ import { api, auth, useRequests } from '../lib/api.js';
 import { createWikiNavigationLoader, peekWikiNavigation } from '../lib/wiki-navigation.js';
 import { downloadMarkdown } from '../lib/wiki.js';
 import { markdown } from '../lib/markdown.js';
+import { loadWikiPanels, saveWikiPanels } from '../lib/wiki-panels.js';
+import WikiSidePanel from '../components/WikiSidePanel.vue';
 import WikiCategoryNav from '../components/WikiCategoryNav.vue';
 import MarkdownView from '../components/MarkdownView.vue';
 import Pager from '../components/Pager.vue';
@@ -12,6 +14,8 @@ const route = useRoute(),
   router = useRouter(),
   request = useRequests();
 const navigationLoader = createWikiNavigationLoader(request);
+const panels = ref(loadWikiPanels());
+watch(panels, saveWikiPanels, { deep: true });
 const nav = ref(peekWikiNavigation()),
   navigationBusy = ref(false),
   navigationError = ref(''),
@@ -445,14 +449,24 @@ onBeforeUnmount(() => {
         />
       </dialog>
       <div class="wiki-layout" :class="{ 'with-article': article }">
-        <WikiCategoryNav
-          :categories="nav?.categories || []"
-          :active-id="activeTop"
-          :busy="navigationBusy"
-          :error="navigationError"
-          @retry="retryNavigation"
-          @select="go({ category: $event })"
-        />
+        <WikiSidePanel
+          v-model:width="panels.left.width"
+          v-model:collapsed="panels.left.collapsed"
+          class="wiki-category-panel"
+          side="left"
+          title="分类导航"
+          panel-id="wiki-category-content"
+          :reserve="article ? 560 : 360"
+        >
+          <WikiCategoryNav
+            :categories="nav?.categories || []"
+            :active-id="activeTop"
+            :busy="navigationBusy"
+            :error="navigationError"
+            @retry="retryNavigation"
+            @select="go({ category: $event })"
+          />
+        </WikiSidePanel>
         <section class="wiki-content" :aria-busy="busy">
           <p v-if="busy" role="status">正在加载 Wiki…</p>
           <p v-if="staleContent" class="muted" role="status">
@@ -577,38 +591,43 @@ onBeforeUnmount(() => {
                   >
                 </footer>
               </div>
-              <aside
-                id="wiki-article-toc"
-                class="wiki-toc"
-                :class="{ open: tocOpen }"
-                aria-label="文章目录"
+              <WikiSidePanel
+                v-model:width="panels.right.width"
+                v-model:collapsed="panels.right.collapsed"
+                class="wiki-toc-panel"
+                :class="{ 'is-mobile-open': tocOpen }"
+                side="right"
+                title="文章目录"
+                panel-id="wiki-article-toc"
               >
-                <h2>本页内容</h2>
-                <template v-if="articleTab === 'read'"
-                  ><RouterLink
-                    v-for="heading in headings"
-                    :key="heading.id"
-                    :class="{ active: active === heading.id, nested: heading.level > 2 }"
-                    :aria-current="active === heading.id ? 'location' : undefined"
-                    :to="{ path: '/wiki.html', query: route.query, hash: '#' + heading.id }"
-                    >{{ heading.title }}</RouterLink
+                <div class="wiki-toc">
+                  <h2>本页内容</h2>
+                  <template v-if="articleTab === 'read'"
+                    ><RouterLink
+                      v-for="heading in headings"
+                      :key="heading.id"
+                      :class="{ active: active === heading.id, nested: heading.level > 2 }"
+                      :aria-current="active === heading.id ? 'location' : undefined"
+                      :to="{ path: '/wiki.html', query: route.query, hash: '#' + heading.id }"
+                      >{{ heading.title }}</RouterLink
+                    >
+                    <p v-if="!headings.length" class="muted">本文暂无章节目录</p></template
                   >
-                  <p v-if="!headings.length" class="muted">本文暂无章节目录</p></template
-                >
-                <p v-else>关联练习</p>
-                <div class="wiki-reading-info">
-                  <h2>当前分类</h2>
-                  <RouterLink
-                    v-for="c in article.path"
-                    :key="c.id"
-                    :to="{ path: '/wiki.html', query: { category: c.id } }"
-                    >{{ c.name }}</RouterLink
-                  ><template v-if="article.tags.length"
-                    ><h2>条目标签</h2>
-                    <p>{{ article.tags.join(' · ') }}</p></template
-                  >
+                  <p v-else>关联练习</p>
+                  <div class="wiki-reading-info">
+                    <h2>当前分类</h2>
+                    <RouterLink
+                      v-for="c in article.path"
+                      :key="c.id"
+                      :to="{ path: '/wiki.html', query: { category: c.id } }"
+                      >{{ c.name }}</RouterLink
+                    ><template v-if="article.tags.length"
+                      ><h2>条目标签</h2>
+                      <p>{{ article.tags.join(' · ') }}</p></template
+                    >
+                  </div>
                 </div>
-              </aside>
+              </WikiSidePanel>
             </div>
             <template v-else-if="queryText"
               ><div class="wiki-page-heading">
