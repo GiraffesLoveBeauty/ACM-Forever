@@ -76,7 +76,6 @@ const groups = computed(() => [
       { label: '我的题库', to: '/my-problems.html', icon: 'check' },
       { label: '训练任务', to: '/training-tasks.html', icon: 'bolt' },
       { label: '挑战', to: '/challenge.html', icon: 'flag' },
-      { label: '比赛复盘', to: '/contest-review.html', icon: 'code' },
       { label: '我的帖子', to: '/my-post.html', icon: 'file' },
       { label: '通知', to: '/notifications.html', icon: 'bell' },
       { label: '个人中心', to: '/home.html', icon: 'user' },
