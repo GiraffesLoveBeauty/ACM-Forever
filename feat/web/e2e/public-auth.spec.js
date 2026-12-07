@@ -4,7 +4,7 @@ for (const authFirst of [false, true]) {
   for (const [target, endpoint, content] of [
     ['/index.html', '/api/forum/posts', '.forum-post-card'],
     ['/post.html?id=1', '/api/forum/posts/1', '.forum-article-header h1'],
-    ['/leaderboard.html', '/api/community/leaderboard', '.leaderboard-summary'],
+    ['/leaderboard.html', '/api/community/leaderboard', '.leaderboard-main table tbody tr'],
   ]) {
     test(`${target} loads when ${authFirst ? 'authentication' : 'public data'} finishes first`, async ({
       page,
@@ -16,9 +16,24 @@ for (const authFirst of [false, true]) {
       expect(login.status()).toBe(200);
       const errors = [];
       page.on('pageerror', (error) => errors.push(error.message));
-      let releaseAuth,
-        releaseData,
-        requests = 0;
+      let releaseAuth, releaseData;
+      const requests = [];
+      async function expectPublicContent(request) {
+        const visible = page.locator(content).first();
+        if (target !== '/leaderboard.html') {
+          await expect(visible).toBeVisible();
+          return;
+        }
+        const response = await request.response();
+        expect(response?.status()).toBe(200);
+        const { rows } = await response.json();
+        expect(rows.length).toBeGreaterThan(0);
+        const [firstRow] = rows;
+        await expect(visible.getByText(firstRow.name, { exact: true })).toBeVisible();
+        await expect(visible.locator('.rank-total-cell > b')).toHaveText(
+          Number(firstRow.total_count).toLocaleString('en-US'),
+        );
+      }
       const authGate = new Promise((resolve) => {
         releaseAuth = resolve;
       });
@@ -35,8 +50,8 @@ for (const authFirst of [false, true]) {
           url.pathname === endpoint &&
           (endpoint !== '/api/forum/posts' || url.searchParams.get('sort') === 'latest'),
         async (route) => {
-          requests++;
-          if (requests > 1) return route.continue();
+          requests.push(route.request());
+          if (requests.length > 1) return route.continue();
           const response = await route.fetch();
           if (authFirst) await dataGate;
           // Identity confirmation disposes the initial App view, aborting this request.
@@ -45,17 +60,17 @@ for (const authFirst of [false, true]) {
       );
       try {
         await page.goto(target);
-        await expect.poll(() => requests).toBe(1);
-        if (!authFirst) await expect(page.locator(content).first()).toBeVisible();
+        await expect.poll(() => requests.length).toBe(1);
+        if (!authFirst) await expectPublicContent(requests[0]);
         releaseAuth();
-        await expect(page.getByRole('link', { name: '账户中心', exact: true })).toBeVisible();
-        await expect.poll(() => requests).toBe(2);
+        await expect(
+          page.getByRole('banner').getByRole('button', { name: '退出', exact: true }),
+        ).toBeVisible();
+        await expect.poll(() => requests.length).toBe(2);
         releaseData();
-        await expect(page.locator(content).first()).toBeVisible();
+        await expectPublicContent(requests[1]);
         if (target === '/index.html')
           await expect(page.locator('#forum-feed')).not.toHaveAttribute('aria-busy', 'true');
-        if (target === '/leaderboard.html')
-          await expect(page.locator('.leaderboard-summary')).not.toContainText('正在加载');
         expect(errors).toEqual([]);
       } finally {
         releaseAuth();

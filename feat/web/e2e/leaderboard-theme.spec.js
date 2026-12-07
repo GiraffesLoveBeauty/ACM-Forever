@@ -1,9 +1,8 @@
 import { expect, test } from '@playwright/test';
 
-async function totalColors(total) {
-  return total.evaluate((element) => {
+async function textColors(locator) {
+  return locator.evaluate((element) => {
     const foreground = getComputedStyle(element).color;
-    const platformCount = element.closest('td').previousElementSibling;
     const backgrounds = [];
     for (let layer = element; layer; layer = layer.parentElement) {
       backgrounds.unshift(getComputedStyle(layer).backgroundColor);
@@ -31,7 +30,7 @@ async function totalColors(total) {
     const backgroundLightness = luminance(background);
     return {
       foreground,
-      platform: getComputedStyle(platformCount).color,
+      parentColor: getComputedStyle(element.parentElement).color,
       contrast:
         (Math.max(foregroundLightness, backgroundLightness) + 0.05) /
         (Math.min(foregroundLightness, backgroundLightness) + 0.05),
@@ -59,34 +58,38 @@ test('Ink theme keeps leaderboard totals and checked platform marks readable', a
   await page.goto('/leaderboard.html');
   await expect(page.locator('html')).toHaveClass(/\btheme-ink\b/);
 
-  const totals = page.locator('.community-table .rank-total');
+  const totalCells = page.locator('.rank-table tbody .rank-total-cell');
+  const totals = totalCells.locator('b');
   await expect(totals).toHaveText(['27', '16']);
-  const checkTotal = async (total) => {
-    const { foreground, platform } = await totalColors(total);
-    expect(foreground).toBe(platform);
-    await expect.poll(async () => (await totalColors(total)).contrast).toBeGreaterThanOrEqual(4.5);
+  await expect(totalCells.first()).toHaveClass(/\bis-sorted\b/);
+  const expectReadable = async (text) => {
+    await expect(text).toBeVisible();
+    const { foreground, parentColor } = await textColors(text);
+    expect(foreground).toBe(parentColor);
+    await expect.poll(async () => (await textColors(text)).contrast).toBeGreaterThanOrEqual(4.5);
   };
-  await checkTotal(totals.nth(0));
-  await checkTotal(totals.nth(1));
+  await expectReadable(totals.nth(0));
+  await expectReadable(totals.nth(1));
 
   if (!isMobile) {
-    const row = page.locator('.community-table tbody tr').first();
-    await row.locator('.rank-member-name').hover();
+    const row = page.locator('.rank-table tbody tr').first();
+    await row.getByText('排行榜测试甲', { exact: true }).hover();
     await row.evaluate(async (element) => {
       await Promise.all(element.getAnimations().map((animation) => animation.finished));
     });
-    await checkTotal(totals.first());
+    await expectReadable(totals.first());
   }
 
-  const selectedPlatform = page.locator('.oj-filter:has(input:checked)').first();
-  const { labelColor, checkmarkColor, content } = await selectedPlatform.evaluate((element) => {
-    const checkmark = getComputedStyle(element, '::after');
-    return {
-      labelColor: getComputedStyle(element).color,
-      checkmarkColor: checkmark.color,
-      content: checkmark.content,
-    };
-  });
-  expect(content).toContain('✓');
-  expect(checkmarkColor).toBe(labelColor);
+  await page.getByRole('combobox', { name: '排序方式' }).selectOption('cf_count');
+  await expect(totalCells.first()).not.toHaveClass(/\bis-sorted\b/);
+  await expect(page.locator('.rank-results')).toHaveAttribute('aria-busy', 'false');
+  await expectReadable(totals.first());
+
+  const selectedPlatform = page
+    .getByRole('group', { name: '计入总 AC 的平台' })
+    .getByRole('button', { name: 'Codeforces', exact: true });
+  await expect(selectedPlatform).toHaveAttribute('aria-pressed', 'true');
+  const checkmark = selectedPlatform.locator('.rank-platform-check');
+  await expect(checkmark).toHaveText('✓');
+  await expectReadable(checkmark);
 });

@@ -175,11 +175,6 @@ html.theme-ink body {
   --gh-fg-rgb: 233, 230, 224;
 }
 
-html.theme-ink body .leaderboard-main .rank-total,
-html.theme-ink body .leaderboard-main .oj-filter:has(input:checked)::after {
-  color: inherit;
-}
-
 /* ---------- 原版 · 站点最初的墨绿 + 荧光黄 ---------- */
 html.theme-original body {
   --bg: #e8e9e4 !important;

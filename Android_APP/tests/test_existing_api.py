@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-from urllib.parse import quote
+from urllib.parse import parse_qs, quote, urlsplit
 
 from PIL import Image
 from werkzeug.datastructures import FileStorage
@@ -183,7 +183,7 @@ class MobileApiContracts(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((await self.client.get("/api/forum/mine/posts")).status_code, 401)
 
     async def test_administrator_role_and_module_routes(self):
-        sections = ("accounts", "members", "training", "problems", "cf-practice", "contests", "tasks", "moderation", "settings")
+        sections = ("accounts", "members", "training", "problems", "cf-practice", "contests", "sync-center", "moderation", "settings", "wiki")
         headers = await self.login()
         self.assertEqual((await self.client.get("/admin.html")).status_code, 403)
         await self.client.post("/api/auth/logout", json={}, headers=headers)
@@ -191,7 +191,16 @@ class MobileApiContracts(unittest.IsolatedAsyncioTestCase):
             headers = await self.login(qq)
             self.assertEqual((await self.get_json("/api/auth/me"))["role"], role)
             for section in sections:
-                self.assertEqual((await self.client.get("/admin.html?section=" + section)).status_code, 200)
+                with self.subTest(role=role, section=section):
+                    self.assertEqual((await self.client.get("/admin.html?section=" + section)).status_code, 200)
+            legacy = await self.client.get("/admin.html?section=tasks&platform=luogu")
+            self.assertEqual(legacy.status_code, 302)
+            destination = urlsplit(legacy.headers["Location"])
+            self.assertEqual(destination.path, "/admin.html")
+            self.assertEqual(parse_qs(destination.query), {
+                "section": ["sync-center"], "tab": ["queue"], "platform": ["luogu"],
+            })
+            self.assertEqual((await self.client.get(legacy.headers["Location"])).status_code, 200)
             await self.client.post("/api/auth/logout", json={}, headers=headers)
 
     async def test_legacy_proposal_paths_remain_unused(self):
