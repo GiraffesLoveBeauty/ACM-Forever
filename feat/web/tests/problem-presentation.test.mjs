@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { after, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { h } from 'vue';
+import { nativeColor } from '../src/lib/luogu-problems.js';
 import {
   algorithmCategory,
   difficultyPresentation,
@@ -118,7 +119,7 @@ test('native text remains visible without introducing a CF conversion', () => {
   assert.equal(presentation('-1', 'nowcoder').label, '难度未知');
 });
 
-test('CF tags, Chinese aliases and existing taxonomy IDs share stable category colours', () => {
+test('CF tags, Chinese aliases and taxonomy IDs follow the Luogu tag palette', () => {
   const cases = {
     strategy: [
       'greedy',
@@ -137,6 +138,7 @@ test('CF tags, Chinese aliases and existing taxonomy IDs share stable category c
       'ternary search',
       'bitmasks',
       'meet-in-the-middle',
+      'schedules',
     ],
     graph: [
       'graphs',
@@ -163,10 +165,19 @@ test('CF tags, Chinese aliases and existing taxonomy IDs share stable category c
     ],
     string: ['strings', 'string suffix structures', 'hashing', 'KMP', '后缀数组'],
     geometry: ['geometry', '计算几何', 'convex_hull', '凸包'],
-    other: ['interactive', '*special', 'unknown new tag'],
+    special: ['interactive', '交互题', 'communication', '通信题', '*special'],
+    other: ['unknown new tag'],
   };
-  for (const [category, labels] of Object.entries(cases))
-    for (const label of labels) assert.equal(algorithmCategory(label).category, category, label);
+  for (const [category, labels] of Object.entries(cases)) {
+    const color = nativeColor(
+      category === 'other' ? undefined : category === 'special' ? 'orange-3' : 'lapis-3',
+    );
+    for (const label of labels) {
+      const tag = algorithmCategory(label);
+      assert.equal(tag.category, category, label);
+      assert.equal(tag.color, color, label);
+    }
+  }
   assert.deepEqual(algorithmCategory(' MATH '), algorithmCategory({ id: 'math', name_zh: '数学' }));
   assert.equal(algorithmCategory({ name_zh: '新算法', category: '图论与树' }).category, 'graph');
 });

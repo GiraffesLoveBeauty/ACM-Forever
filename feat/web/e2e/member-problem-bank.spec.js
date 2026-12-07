@@ -27,7 +27,10 @@ const problems = [
     native_difficulty: taxonomy.difficulties[0],
     native_tags: taxonomy.tags.map((tag) => ({
       ...tag,
-      category: { name: '算法', color: 'lapis-3' },
+      category:
+        tag.name === 'O2优化'
+          ? { name: '特殊题目', color: 'orange-3' }
+          : { name: '算法', color: 'lapis-3' },
     })),
   },
   {
@@ -42,7 +45,7 @@ const problems = [
     problem_id: 'cf_100A',
     problem_name: '通用题目（布局回归）',
     problem_rating: '1000',
-    tags: ['implementation'],
+    tags: ['implementation', 'math', 'greedy', 'interactive'],
     has_secondary: false,
     time_basis: 'contest',
   },
@@ -75,6 +78,41 @@ test.beforeEach(async ({ page }) => {
     else favorites.delete(id);
     return route.fulfill({ json: { success: true } });
   });
+});
+
+test('Codeforces and Luogu problem tags share badge colors in Ink', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('acm-theme', 'ink'));
+  await page.goto('/problem-bank.html?platform=all');
+  await expect(page.locator('html')).toHaveClass(/\btheme-ink\b/);
+
+  const list = page.locator('#problem-list');
+  const appearance = (tag) =>
+    tag.evaluate((element) => {
+      const badge = getComputedStyle(element);
+      const dot = getComputedStyle(element, '::before');
+      return {
+        color: badge.color,
+        border: badge.borderColor,
+        background: badge.backgroundColor,
+        dot: dot.backgroundColor,
+        dotWidth: dot.width,
+      };
+    });
+
+  const nativeAlgorithm = list.locator('.luogu-tag').filter({ hasText: /^动态规划 DP$/ });
+  await expect(nativeAlgorithm).toBeVisible();
+  const algorithm = await appearance(nativeAlgorithm);
+  expect(algorithm.dot).toBe('rgb(41, 73, 180)');
+  expect(algorithm.dotWidth).toBe('7px');
+  for (const name of ['模拟', '数学', '贪心']) {
+    const tag = list.getByText(name, { exact: true }).and(list.locator('.algorithm-tag'));
+    await expect(tag).toBeVisible();
+    expect(await appearance(tag)).toEqual(algorithm);
+  }
+  const nativeSpecial = list.locator('.luogu-tag').filter({ hasText: /^O2优化$/ });
+  const cfSpecial = list.locator('.algorithm-tag').filter({ hasText: /^交互题$/ });
+  await expect(cfSpecial).toBeVisible();
+  expect(await appearance(cfSpecial)).toEqual(await appearance(nativeSpecial));
 });
 
 test('default entry, platform selector and native filters agree across navigation', async ({

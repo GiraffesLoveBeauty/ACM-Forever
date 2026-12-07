@@ -1,3 +1,5 @@
+import { nativeColor } from './luogu-problems.js';
+
 // Display rules only: these categories never change a stored tag, filter key or rating.
 const CATEGORY_NAMES = {
   strategy: '基础与策略',
@@ -7,27 +9,19 @@ const CATEGORY_NAMES = {
   math: '数学与数论',
   string: '字符串',
   geometry: '计算几何',
+  special: '特殊题目',
   other: '其他 / 尚未归类',
-};
-const CATEGORY_TONES = {
-  strategy: 'orange',
-  graph: 'blue',
-  dp: 'purple',
-  structure: 'cyan',
-  math: 'yellow',
-  string: 'green',
-  geometry: 'pink',
-  other: 'neutral',
 };
 // Exact aliases include CF source labels and the existing Chinese taxonomy IDs.
 const ALIASES = {
-  strategy: `基础算法与技巧|基础与策略|implementation|模拟|simulation|sortings|sorting|排序|binary search|binary_search|二分|二分查找|ternary search|ternary_search|三分|greedy|贪心|constructive algorithms|construction|构造|brute force|enumeration|枚举|暴力枚举|暴力|two pointers|two_pointers|双指针|sliding_window|滑动窗口|prefix_sum|前缀和|difference_array|差分|discretization|离散化|divide and conquer|divide_conquer|分治|meet-in-the-middle|meet_in_middle|折半搜索|bitmasks|bitmask|位掩码|bit_operations|位运算|backtracking|回溯搜索|expression parsing|expression_parsing|表达式解析|randomized_algorithms|随机化算法`,
-  graph: `图论与树|搜索与图论|graphs|图|图论|trees|树|树上算法|搜索|dfs and similar|dfs|深度优先搜索|bfs|广度优先搜索|dijkstra|bellman_ford|Bellman-Ford|floyd|zero_one_bfs|0-1 BFS|topological_sort|拓扑排序|minimum_spanning_tree|最小生成树|scc|强连通分量|bridges|桥|articulation_points|割点|2-sat|two_sat|bipartite_matching|二分图匹配|graph matchings|matchings|flows|max_flow|最大流|min_cost_flow|最小费用流|网络流|lca|最近公共祖先|heavy_light_decomposition|树链剖分|tree_diameter|树的直径|tree_centroid|树的重心|centroid_decomposition|点分治|dsu_on_tree|树上启发式合并|euler_tour|欧拉序|functional_graph|基环树|shortest paths|最短路|dfs/bfs|pending_search|pending_graphs|pending_shortest_paths|pending_trees`,
+  strategy: `基础算法与技巧|基础与策略|implementation|模拟|simulation|sortings|sorting|排序|binary search|binary_search|二分|二分查找|ternary search|ternary_search|三分|三分查找|greedy|贪心|constructive algorithms|construction|构造|brute force|enumeration|枚举|暴力枚举|暴力|two pointers|two_pointers|双指针|sliding_window|滑动窗口|prefix_sum|前缀和|difference_array|差分|discretization|离散化|divide and conquer|divide_conquer|分治|meet-in-the-middle|meet_in_middle|折半搜索|bitmasks|bitmask|位掩码|bit_operations|位运算|backtracking|回溯搜索|expression parsing|expression_parsing|表达式解析|randomized_algorithms|随机化算法|schedules|调度`,
+  graph: `图论与树|搜索与图论|graphs|图|图论|trees|树|树上算法|搜索|dfs and similar|dfs|深度优先搜索|深度优先搜索及类似算法|bfs|广度优先搜索|dijkstra|bellman_ford|Bellman-Ford|floyd|zero_one_bfs|0-1 BFS|topological_sort|拓扑排序|minimum_spanning_tree|最小生成树|scc|强连通分量|bridges|桥|articulation_points|割点|2-sat|二元可满足性（2-SAT）|two_sat|bipartite_matching|二分图匹配|graph matchings|图匹配|matchings|flows|max_flow|最大流|min_cost_flow|最小费用流|网络流|lca|最近公共祖先|heavy_light_decomposition|树链剖分|tree_diameter|树的直径|tree_centroid|树的重心|centroid_decomposition|点分治|dsu_on_tree|树上启发式合并|euler_tour|欧拉序|functional_graph|基环树|shortest paths|最短路|dfs/bfs|pending_search|pending_graphs|pending_shortest_paths|pending_trees`,
   dp: `动态规划|dp|linear_dp|线性DP|knapsack_dp|背包DP|背包|interval_dp|区间DP|tree_dp|树形DP|bitmask_dp|状压DP|状态压缩DP|digit_dp|数位DP|probability_dp|概率DP|expectation_dp|期望DP|counting_dp|计数DP|rerooting_dp|换根DP|dp_optimization|DP优化|lis|最长上升子序列|grid_dp|网格DP|pending_dp`,
   structure: `数据结构|data structures|dsu|并查集|weighted_dsu|带权并查集|fenwick_tree|树状数组|segment_tree|线段树|lazy_segment_tree|懒标记线段树|persistent_segment_tree|可持久化线段树|sparse_table|ST表|priority_queue|优先队列|堆|monotonic_stack|单调栈|monotonic_queue|单调队列|balanced_tree|平衡树|sqrt_decomposition|分块|mo_algorithm|莫队|trie|字典树|hash_table|哈希表|pending_data_structures`,
   math: `数学与数论|math|数学|number theory|数论|combinatorics|组合|组合数学|probabilities|概率|概率与期望|期望|games|博弈论|matrices|矩阵|gcd|最大公约数|extended_gcd|扩展欧几里得|modular_inverse|模逆元|fast_power|快速幂|sieve|素数筛|prime_factorization|质因数分解|chinese remainder theorem|crt|中国剩余定理|combinatorial_counting|组合计数|inclusion_exclusion|容斥原理|stars_and_bars|隔板法|matrix_exponentiation|矩阵快速幂|gaussian_elimination|高斯消元|fft|快速傅里叶变换|ntt|快速数论变换|linearity_of_expectation|期望线性性|nim_game|Nim博弈|sg_function|SG函数|linear_recurrence|线性递推|pending_combinatorics|pending_games|pending_math|pending_matrices|pending_number_theory|pending_probabilities`,
   string: `字符串|strings|string suffix structures|字符串后缀结构|hashing|哈希|pending_hashing|kmp|z_function|Z函数|string_hash|字符串哈希|ac_automaton|AC自动机|suffix_array|后缀数组|suffix_automaton|后缀自动机|manacher|palindromic_tree|回文自动机|pending_strings`,
   geometry: `计算几何|geometry|几何|cross_product|叉积|convex_hull|凸包|rotating_calipers|旋转卡壳|sweep_line|扫描线|pending_geometry`,
+  special: `interactive|交互题|communication|通信题|*special|特殊题`,
 };
 const aliasKey = (value) =>
   String(value)
@@ -63,7 +57,11 @@ export function algorithmCategory(tag) {
       .filter((value) => typeof value === 'string')
       .map((value) => categoryByAlias.get(aliasKey(value)))
       .find(Boolean) || 'other';
-  return { category, name: CATEGORY_NAMES[category], tone: CATEGORY_TONES[category] };
+  // Luogu uses one color for all algorithm groups and another for special problems.
+  const color = nativeColor(
+    category === 'other' ? undefined : category === 'special' ? 'orange-3' : 'lapis-3',
+  );
+  return { category, name: CATEGORY_NAMES[category], color };
 }
 
 export function normalizeTags(tags) {

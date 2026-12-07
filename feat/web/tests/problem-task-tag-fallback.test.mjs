@@ -36,7 +36,7 @@ function assertNeutralLabels(root, labels) {
   const tags = algorithmTags(root);
   assert.deepEqual(tags.map(textOf), labels);
   for (const tag of tags) {
-    assert(includesClass(tag, 'problem-tone-neutral'));
+    assert.equal(tag.props.style['--problem-tag-color'], '#85928d');
     assert.equal(tag.type, 'span', 'fallback labels do not introduce filter buttons');
     assert.equal(
       tag.props['data-tag-category'],
@@ -121,7 +121,7 @@ test('omitted task tags stay hidden without a misleading empty-tag placeholder',
   }
 });
 
-test('CF task tags display Chinese with their classified colours and preserve unknown labels', async () => {
+test('CF task tags display Chinese with Luogu algorithm colors and preserve unknown labels', async () => {
   const mounted = await render({
     platform: 'codeforces',
     problem_id: 'cf_100A',
@@ -135,8 +135,10 @@ test('CF task tags display Chinese with their classified colours and preserve un
       tags.map((tag) => tag.props['data-tag-category']),
       ['math', 'graph', 'other'],
     );
-    assert(includesClass(tags[0], 'problem-tone-yellow'));
-    assert(includesClass(tags[1], 'problem-tone-blue'));
+    assert.deepEqual(
+      tags.map((tag) => tag.props.style['--problem-tag-color']),
+      ['#2949b4', '#2949b4', '#85928d'],
+    );
   } finally {
     mounted.unmount();
   }
