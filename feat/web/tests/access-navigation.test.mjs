@@ -98,7 +98,12 @@ test('return targets preserve query and anchors but reject authentication loops 
   );
 });
 
-for (const target of ['/index.html', '/login.html?next=/compose.html', '/post.html?id=9#comments']) {
+for (const target of [
+  '/index.html',
+  '/forum.html?view=grid',
+  '/login.html?next=/compose.html',
+  '/post.html?id=9#comments',
+]) {
   test(`${target} opens before a slow authentication request finishes`, async () => {
     heldAuth({ authenticated: false });
     await actualGuard();
@@ -270,7 +275,7 @@ test('a failed page import exposes the intended destination and successful navig
 });
 
 test('the first page import can fail without leaving recovery state empty', async () => {
-  const session = await actualGuard('Forum.vue');
+  const session = await actualGuard('Landing.vue');
   await assert.rejects(router.push('/index.html'), /offline page chunk/);
   assert.equal(session.pageLoadError.value.target, '/index.html');
 });

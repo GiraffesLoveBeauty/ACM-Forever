@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted, watch, nextTick } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router';
 import { forumState, forumQuery } from '../lib/forum-state.js';
 import { useRequests, showError } from '../lib/api.js';
@@ -32,7 +32,8 @@ const listAddress = computed(
   () => route.path + '?' + new URLSearchParams(forumQuery(filters.value)),
 );
 let renderedAddress = null,
-  loadVersion = 0;
+  loadVersion = 0,
+  categoriesReady;
 function rememberScroll(address) {
   // Loading and failed pages have a temporary height; keep their saved position intact.
   if (!address || address !== renderedAddress) return;
@@ -98,13 +99,13 @@ async function load() {
     try {
       const stored = sessionStorage.getItem('acm.forum.scroll:' + requestedAddress);
       const position = Number(stored);
-      if (
-        stored !== null &&
-        Number.isFinite(position) &&
-        position >= 0 &&
-        listAddress.value === requestedAddress
-      )
+      if (stored !== null && Number.isFinite(position) && position >= 0) {
+        // Category cards above the feed can change its position as they load.
+        await categoriesReady;
+        await nextTick();
+        if (version !== loadVersion || listAddress.value !== requestedAddress) return;
         window.scrollTo?.(0, position);
+      }
     } catch {
       /* Browsing still works when storage is disabled. */
     }
@@ -134,19 +135,18 @@ watch(
   { immediate: true },
 );
 onBeforeRouteLeave(() => rememberScroll(listAddress.value));
-onMounted(async () => {
-  await Promise.allSettled([
-    request('/forum/categories')
-      .then((data) => {
-        categories.value = data;
-      })
-      .catch(showError),
-    request('/forum/posts?sort=hot&page_size=4')
-      .then((data) => {
-        hot.value = data.rows;
-      })
-      .catch(showError),
-  ]);
+onBeforeUnmount(() => loadVersion++);
+onMounted(() => {
+  categoriesReady = request('/forum/categories')
+    .then((data) => {
+      categories.value = data;
+    })
+    .catch(showError);
+  request('/forum/posts?sort=hot&page_size=4')
+    .then((data) => {
+      hot.value = data.rows;
+    })
+    .catch(showError);
 });
 </script>
 <template>

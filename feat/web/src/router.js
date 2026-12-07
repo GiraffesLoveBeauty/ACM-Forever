@@ -43,7 +43,13 @@ const router = createRouter({
     },
     {
       path: '/',
+      name: 'landing',
       alias: '/index.html',
+      component: () => import('./views/Landing.vue'),
+      meta: { public: true, title: '首页', forumEntry: true },
+    },
+    {
+      path: '/forum.html',
       component: () => import('./views/Forum.vue'),
       meta: { public: true, title: '论坛', body: 'forum-home' },
     },
@@ -80,17 +86,17 @@ const router = createRouter({
     {
       path: '/wiki.html',
       component: () => import('./views/Wiki.vue'),
-      meta: { public: true, title: 'Wiki 知识手册', body: 'wiki-page' },
+      meta: { public: true, title: 'Wiki 知识手册', body: 'wiki-page', forumEntry: true },
     },
     {
       path: '/home.html',
       component: () => import('./views/Home.vue'),
-      meta: { title: '个人中心', body: 'personal-page' },
+      meta: { title: '个人中心', body: 'personal-page', forumEntry: true },
     },
     {
       path: '/leaderboard.html',
       component: () => import('./views/Leaderboard.vue'),
-      meta: { public: true, title: '排行榜', body: 'leaderboard-page' },
+      meta: { public: true, title: '排行榜', body: 'leaderboard-page', forumEntry: true },
     },
     {
       path: '/login.html',
@@ -110,27 +116,27 @@ const router = createRouter({
     {
       path: '/my-problems.html',
       component: () => import('./views/MemberProblems.vue'),
-      meta: { title: '题库' },
+      meta: { title: '题库', forumEntry: true },
     },
     {
       path: '/training-tasks.html',
       component: () => import('./views/TrainingTasks.vue'),
-      meta: { title: '训练任务', body: 'member-activity-page' },
+      meta: { title: '训练任务', body: 'member-activity-page', forumEntry: true },
     },
     {
       path: '/challenge.html',
       component: () => import('./views/MemberTraining.vue'),
-      meta: { title: '今日训练', body: 'member-activity-page' },
+      meta: { title: '今日训练', body: 'member-activity-page', forumEntry: true },
     },
     {
       path: '/contest-review.html',
       component: () => import('./views/MemberContestReview.vue'),
-      meta: { title: '赛事复盘', body: 'member-activity-page' },
+      meta: { title: '赛事复盘', body: 'member-activity-page', forumEntry: true },
     },
     {
       path: '/problem.html',
       component: () => import('./views/Problem.vue'),
-      meta: { title: '题目详情' },
+      meta: { title: '题目详情', forumEntry: true },
     },
     ...Object.entries(legacy).map(([path, section]) => ({
       path,
@@ -142,6 +148,7 @@ const router = createRouter({
         section,
         admin: section !== 'problems',
         title: section === 'problems' ? '题库' : sections[section],
+        forumEntry: section === 'problems',
       },
     })),
     ...['reviews', 'submissions', 'workspace'].map((page) => ({

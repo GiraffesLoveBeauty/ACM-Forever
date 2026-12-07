@@ -427,13 +427,13 @@ def create_app(*, daily_problem_sync=False, member_sync=False, training_sync=Fal
 
 
 _PUBLIC_PAGES = {
-    "account-closure.html", "index.html", "login.html", "post.html", "wiki.html", "forum-moderation.html",
+    "account-closure.html", "index.html", "forum.html", "login.html", "post.html", "wiki.html", "forum-moderation.html",
     "change-password.html", "home.html", "admin.html", "notifications.html", "my-post.html",
     "leaderboard.html", "training-tasks.html", "challenge.html", "reviews.html", "problem-bank.html", "my-problems.html", "problem.html",
     "submissions.html", "workspace.html", "contest-review.html", "member.html", "compose.html",
     "tasks.html", "settings.html", "cf-practice.html", "auth-unavailable.html", "forbidden.html",
 }
-_ANONYMOUS_PAGES = {"account-closure.html", "wiki.html", "index.html", "login.html", "post.html", "leaderboard.html", "auth-unavailable.html", "forbidden.html"}
+_ANONYMOUS_PAGES = {"account-closure.html", "wiki.html", "index.html", "forum.html", "login.html", "post.html", "leaderboard.html", "auth-unavailable.html", "forbidden.html"}
 _ADMIN_PAGES = {"admin.html", "member.html", "tasks.html", "settings.html", "forum-moderation.html", "cf-practice.html"}
 _RETIRED_PAGES = {"reviews.html", "submissions.html", "workspace.html"}
 _LEGACY_ADMIN_PAGES = {"member.html": "members", "problem-bank.html": "problems", "settings.html": "settings", "forum-moderation.html": "moderation", "cf-practice.html": "cf-practice"}

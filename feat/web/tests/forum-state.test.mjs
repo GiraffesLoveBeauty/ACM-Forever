@@ -74,7 +74,7 @@ const open = async (path) => {
   mounted = await mount(
     { render: () => h(RouterView) },
     [
-      { path: '/index.html', component: Forum },
+      { path: '/forum.html', component: Forum },
       { path: '/post.html', component: { render: () => h('p', '帖子') } },
     ],
     path,
@@ -98,11 +98,16 @@ test('URL state is bounded and forum return targets cannot escape the listing', 
   const state = forumState({ sort: 'hot', page: '2', q: ' 图论 ', category: 'help', view: 'grid' });
   assert.deepEqual(forumState(forumQuery(state)), state);
   for (const value of ['//example.org', '/admin.html', '/post.html?id=1', '/\\evil', null])
-    assert.equal(forumReturn(value), '/index.html');
-  assert.equal(forumReturn('/index.html?page=2&view=grid'), '/index.html?page=2&view=grid');
+    assert.equal(forumReturn(value), '/forum.html');
+  assert.equal(forumReturn('/forum.html?page=2&view=grid'), '/forum.html?page=2&view=grid');
+  assert.equal(forumReturn('/index.html?page=2&view=grid'), '/forum.html?page=2&view=grid');
+  assert.equal(
+    forumReturn('/?sort=hot&category=help'),
+    '/forum.html?sort=hot&category=help&view=list',
+  );
 });
 test('opening a shared page restores filtering, pagination and grid mode', async () => {
-  await open('/index.html?category=help&q=图论&page=2&view=grid');
+  await open('/forum.html?category=help&q=图论&page=2&view=grid');
   const call = calls.find((url) => url.includes('page_size=12'));
   const query = new URL(call, 'http://localhost').searchParams;
   assert.equal(query.get('page'), '2');
@@ -118,7 +123,7 @@ test('opening a shared page restores filtering, pagination and grid mode', async
   );
 });
 test('pagination and browser back restore the actual page from the URL', async () => {
-  await open('/index.html?page=2&view=list');
+  await open('/forum.html?page=2&view=list');
   await click('下一页');
   assert.equal(mounted.router.currentRoute.value.query.page, '3');
   mounted.router.back();
@@ -128,17 +133,17 @@ test('pagination and browser back restore the actual page from the URL', async (
 });
 
 test('slow pagination back and forward restore each page after its cards render', async () => {
-  await open('/index.html?view=list');
+  await open('/forum.html?view=list');
   scrollY = 1800;
   holdFeed = true;
   await click('下一页');
-  assert.equal(positions.get('acm.forum.scroll:/index.html?view=list'), '1800');
+  assert.equal(positions.get('acm.forum.scroll:/forum.html?view=list'), '1800');
   pendingFeeds.shift()();
   await settle();
   scrollY = 720;
   mounted.router.back();
   await settle();
-  assert.equal(positions.get('acm.forum.scroll:/index.html?page=2&view=list'), '720');
+  assert.equal(positions.get('acm.forum.scroll:/forum.html?page=2&view=list'), '720');
   scrollY = 0; // Model the short loading page clamping the router's saved scroll position.
   pendingFeeds.shift()();
   await settle();
@@ -153,7 +158,7 @@ test('slow pagination back and forward restore each page after its cards render'
 });
 
 test('returning to a page saved at its top restores zero after a delayed response', async () => {
-  await open('/index.html?view=list');
+  await open('/forum.html?view=list');
   await click('下一页');
   holdFeed = true;
   mounted.router.back();
@@ -166,7 +171,7 @@ test('returning to a page saved at its top restores zero after a delayed respons
 });
 
 test('rapid back and forward while loading preserves both saved reading positions', async () => {
-  await open('/index.html?view=list');
+  await open('/forum.html?view=list');
   scrollY = 1800;
   await click('下一页');
   scrollY = 720;
@@ -176,11 +181,11 @@ test('rapid back and forward while loading preserves both saved reading position
   scrollY = 100; // The loading page is shorter than the saved page-one position.
   mounted.router.forward();
   await settle();
-  assert.equal(positions.get('acm.forum.scroll:/index.html?view=list'), '1800');
+  assert.equal(positions.get('acm.forum.scroll:/forum.html?view=list'), '1800');
   scrollY = 80;
   mounted.router.back();
   await settle();
-  assert.equal(positions.get('acm.forum.scroll:/index.html?page=2&view=list'), '720');
+  assert.equal(positions.get('acm.forum.scroll:/forum.html?page=2&view=list'), '720');
   pendingFeeds.shift()(); // A cancelled response must not make the loading page saveable.
   pendingFeeds.shift()();
   await settle();
@@ -199,7 +204,7 @@ test('rapid back and forward while loading preserves both saved reading position
 });
 
 test('leaving a loading listing does not overwrite its saved reading position', async () => {
-  await open('/index.html?view=list');
+  await open('/forum.html?view=list');
   scrollY = 1800;
   await click('下一页');
   scrollY = 720;
@@ -209,7 +214,7 @@ test('leaving a loading listing does not overwrite its saved reading position', 
   scrollY = 100;
   await mounted.router.push('/post.html?id=1');
   await settle();
-  assert.equal(positions.get('acm.forum.scroll:/index.html?view=list'), '1800');
+  assert.equal(positions.get('acm.forum.scroll:/forum.html?view=list'), '1800');
   mounted.router.back();
   await settle();
   pendingFeeds.shift()(); // Resolve the request aborted when leaving the previous instance.
@@ -219,7 +224,7 @@ test('leaving a loading listing does not overwrite its saved reading position', 
 });
 
 test('leaving a failed listing keeps its saved position for a successful retry', async () => {
-  await open('/index.html?view=list');
+  await open('/forum.html?view=list');
   scrollY = 1800;
   await click('下一页');
   fail = true;
@@ -229,7 +234,7 @@ test('leaving a failed listing keeps its saved position for a successful retry',
   scrollY = 100;
   await mounted.router.push('/post.html?id=1');
   await settle();
-  assert.equal(positions.get('acm.forum.scroll:/index.html?view=list'), '1800');
+  assert.equal(positions.get('acm.forum.scroll:/forum.html?view=list'), '1800');
   fail = false;
   mounted.router.back();
   await settle();
@@ -237,15 +242,15 @@ test('leaving a failed listing keeps its saved position for a successful retry',
   scrollY = 2100;
   await mounted.router.push('/post.html?id=1');
   await settle();
-  assert.equal(positions.get('acm.forum.scroll:/index.html?view=list'), '2100');
+  assert.equal(positions.get('acm.forum.scroll:/forum.html?view=list'), '2100');
 });
 
 test('hash navigation and back keep loaded posts without another request while offline', async () => {
-  await open('/index.html?page=2&view=grid');
+  await open('/forum.html?page=2&view=grid');
   const requested = [...calls];
   assert.match(textOf(mounted.root), /分页话题/);
   fail = true;
-  await mounted.router.push('/index.html?page=2&view=grid#forum-feed');
+  await mounted.router.push('/forum.html?page=2&view=grid#forum-feed');
   await settle();
   assert.deepEqual(calls, requested);
   assert.match(textOf(mounted.root), /分页话题/);
@@ -258,31 +263,31 @@ test('hash navigation and back keep loaded posts without another request while o
 });
 
 test('equivalent listing queries do not reload or discard posts', async () => {
-  await open('/index.html?q=图论&page=2&view=list');
+  await open('/forum.html?q=图论&page=2&view=list');
   const requested = [...calls];
   fail = true;
-  await mounted.router.replace('/index.html?view=list&page=02&q=图论&tracking=test');
+  await mounted.router.replace('/forum.html?view=list&page=02&q=图论&tracking=test');
   await settle();
   assert.deepEqual(calls, requested);
   assert.match(textOf(mounted.root), /分页话题/);
 });
 
 test('sorting resets the page and retains the current search', async () => {
-  await open('/index.html?q=图论&page=2&view=list');
+  await open('/forum.html?q=图论&page=2&view=list');
   await click('热门');
   assert.equal(mounted.router.currentRoute.value.query.page, undefined);
   assert.equal(mounted.router.currentRoute.value.query.sort, 'hot');
   assert.equal(mounted.router.currentRoute.value.query.q, '图论');
 });
 test('view mode can be shared and a page beyond the end is corrected', async () => {
-  await open('/index.html?page=99&view=list');
+  await open('/forum.html?page=99&view=list');
   assert.equal(mounted.router.currentRoute.value.query.page, '3');
   await click('网格');
   assert.equal(mounted.router.currentRoute.value.query.view, 'grid');
 });
 test('an empty failed listing provides a working retry action', async () => {
   fail = true;
-  await open('/index.html');
+  await open('/forum.html');
   assert.match(textOf(mounted.root), /话题加载失败/);
   fail = false;
   await click('重试');

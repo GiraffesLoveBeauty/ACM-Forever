@@ -45,7 +45,6 @@ const icons = {
   file: '<path d="M4 2h5l3 3v9H4V2Z"/><path d="M9 2v3h3"/>',
   bell: '<path d="M8 2a4 4 0 0 0-4 4v3l-1 2h10l-1-2V6a4 4 0 0 0-4-4Z"/><path d="M6.5 13a1.5 1.5 0 0 0 3 0"/>',
   user: '<circle cx="8" cy="6" r="2.5"/><path d="M3 14c0-2.5 2.2-4 5-4s5 1.5 5 4"/>',
-  pencil: '<path d="M3 13l1-3 7-7 2 2-7 7-3 1Z"/>',
   palette:
     '<circle cx="8" cy="8" r="6"/><circle cx="6" cy="6.5" r="1"/><circle cx="10" cy="6.5" r="1"/><circle cx="6.5" cy="10" r="1"/>',
   shield: '<path d="M8 2 13 4v5c0 3-2.5 4.5-5 5-2.5-.5-5-2-5-5V4l5-2Z"/>',
@@ -65,7 +64,7 @@ const groups = computed(() => [
   {
     title: '',
     items: [
-      { label: '论坛首页', to: '/index.html', icon: 'home' },
+      { label: '首页', to: '/index.html', icon: 'home' },
       { label: '排行榜', to: '/leaderboard.html', icon: 'list' },
       { label: 'Wiki', to: '/wiki.html', icon: 'book' },
     ],
@@ -74,19 +73,13 @@ const groups = computed(() => [
     title: '我的',
     items: [
       { label: '我的题库', to: '/my-problems.html', icon: 'check' },
+      { label: '题目详情', to: '/problem.html', icon: 'issue' },
       { label: '训练任务', to: '/training-tasks.html', icon: 'bolt' },
       { label: '挑战', to: '/challenge.html', icon: 'flag' },
       { label: '比赛复盘', to: '/contest-review.html', icon: 'code' },
       { label: '我的帖子', to: '/my-post.html', icon: 'file' },
       { label: '通知', to: '/notifications.html', icon: 'bell' },
       { label: '个人中心', to: '/home.html', icon: 'user' },
-    ],
-  },
-  {
-    title: '创作',
-    items: [
-      { label: '写新话题', to: '/compose.html', icon: 'pencil' },
-      { label: '题目详情', to: '/problem.html', icon: 'issue' },
     ],
   },
   {
@@ -120,6 +113,7 @@ const visibleGroups = computed(() =>
 const currentSection = computed(() => String(route.query.section || 'accounts'));
 const isActive = (item) => {
   if (item.section) return route.path === '/admin.html' && currentSection.value === item.section;
+  if (item.to === '/index.html') return route.name === 'landing';
   return path.value === item.to;
 };
 </script>

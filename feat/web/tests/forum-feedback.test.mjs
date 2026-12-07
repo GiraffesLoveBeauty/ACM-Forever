@@ -72,7 +72,7 @@ async function mount(path = '/notifications.html', bellOnly = false) {
       { path: '/admin.html', component: Moderation },
       { path: '/post.html', component: Post },
       { path: '/home.html', component: Home },
-      { path: '/index.html', component: { render: () => h('p', '论坛') } },
+      { path: '/forum.html', component: { render: () => h('p', '论坛') } },
     ],
   });
   app = createApp({ render: () => (bellOnly ? h(Bell) : h(RouterView)) });
@@ -259,7 +259,7 @@ test('switching filters discards a late response from the previous query', async
 });
 
 test('the bell refreshes its unread count and clears it across account changes', async () => {
-  await mount('/index.html', true);
+  await mount('/forum.html', true);
   assert.equal(host.querySelector('a').getAttribute('aria-label'), '通知，2 条未读');
   rows.pop();
   notificationsChanged();
@@ -272,7 +272,7 @@ test('the bell refreshes its unread count and clears it across account changes',
 
 test('a late counter result cannot reintroduce the previous account count', async () => {
   holdCount = true;
-  await mount('/index.html', true);
+  await mount('/forum.html', true);
   const release = releaseCount;
   holdCount = false;
   rows = [];
@@ -286,7 +286,7 @@ test('a late counter result cannot reintroduce the previous account count', asyn
 
 test('hidden pages do not poll the server and refresh when visible again', async () => {
   Object.defineProperty(document, 'hidden', { configurable: true, value: true });
-  await mount('/index.html', true);
+  await mount('/forum.html', true);
   assert.equal(calls.length, 0);
   Object.defineProperty(document, 'hidden', { configurable: true, value: false });
   document.dispatchEvent(new Event('visibilitychange'));
@@ -299,7 +299,7 @@ test('first-password-change and legacy sessions do not request personal notifica
     { authenticated: true, qq_id: '10000001', role: 'member', must_change_password: true },
     true,
   );
-  await mount('/index.html', true);
+  await mount('/forum.html', true);
   assert.equal(calls.length, 0);
   assert.equal(host.querySelector('a'), null);
   setAuth({ authenticated: true, qq_id: null, role: 'root' }, true);

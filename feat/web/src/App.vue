@@ -3,6 +3,7 @@ import { ref, provide, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
 import Header from './components/Header.vue';
 import GitHubSidebar from './components/GitHubSidebar.vue';
+import FloatingForumButton from './components/FloatingForumButton.vue';
 import { auth, notification, pageLoadError } from './lib/api.js';
 const route = useRoute();
 /* GitHub 皮肤下才渲染左侧导航（皮肤由 main.js 在挂载前加在 body 上） */
@@ -60,5 +61,6 @@ function reloadPage() {
       "
     />
   </RouterView>
-    <div class="forum-toast" :class="{ visible: notification }" role="status">{{ notification }}</div>
+  <FloatingForumButton :visible="!!route.meta.forumEntry && !pageLoadError" />
+  <div class="forum-toast" :class="{ visible: notification }" role="status">{{ notification }}</div>
 </template>
