@@ -4,6 +4,12 @@ import { useRequests, date } from '../lib/api.js';
 const props = defineProps({ bindings: { type: Array, default: () => [] } });
 const emit = defineEmits(['refresh']);
 const request = useRequests();
+const platformIcons = {
+  codeforces: new URL('../assets/oj/codeforces.ico', import.meta.url).href,
+  atcoder: new URL('../assets/oj/atcoder.png', import.meta.url).href,
+  luogu: new URL('../assets/oj/luogu.ico', import.meta.url).href,
+  nowcoder: new URL('../assets/oj/nowcoder.ico', import.meta.url).href,
+};
 const selected = ref(null),
   mode = ref('verify'),
   account = ref(''),
@@ -115,25 +121,57 @@ onBeforeUnmount(close);
 </script>
 <template>
   <section class="community-panel oj-bindings" aria-labelledby="oj-bindings-heading">
-    <div class="panel-heading">
+    <div class="panel-heading binding-panel-heading">
       <h2 id="oj-bindings-heading">OJ 绑定与同步</h2>
       <button class="btn" :disabled="busy" @click="emit('refresh')">刷新状态</button>
     </div>
-    <p v-if="message" role="status">{{ message }}</p>
-    <p v-if="error" role="alert">{{ error }}</p>
-    <p class="muted">
+    <p v-if="message" class="binding-feedback" role="status">{{ message }}</p>
+    <p v-if="error" class="binding-feedback binding-feedback-error" role="alert">{{ error }}</p>
+    <p class="muted binding-intro">
       绑定核验只需修改 OJ 的公开资料，不需要 OJ 登录密码。改绑验证失败时保留原账号与数据。
     </p>
-    <div class="profile-binding-grid">
-      <div v-for="binding in bindings" :key="binding.platform" class="card">
-        <h3>
-          {{ binding.label }} ·
-          {{ { unbound: '未绑定', pending: '待验证', bound: '已绑定' }[binding.binding_status] }}
-        </h3>
-        <b>{{ binding.account || '尚未绑定 OJ 账号' }}</b>
-        <p>{{ binding.message }}</p>
-        <small>最近成功同步：{{ date(binding.last_success_at) }}</small>
-        <div class="chips">
+    <div class="profile-binding-grid oj-binding-grid">
+      <div v-for="binding in bindings" :key="binding.platform" class="binding-card">
+        <div class="binding-card-heading">
+          <div class="binding-platform-name">
+            <img
+              v-if="platformIcons[binding.platform]"
+              class="binding-platform-icon"
+              :src="platformIcons[binding.platform]"
+              width="26"
+              height="26"
+              alt=""
+            />
+            <h3>{{ binding.label }}</h3>
+          </div>
+          <span class="binding-state" :class="binding.binding_status">
+            {{ { unbound: '未绑定', pending: '待验证', bound: '已绑定' }[binding.binding_status] }}
+          </span>
+        </div>
+        <div class="binding-summary">
+          <div class="binding-summary-main">
+            <b class="binding-account">{{ binding.account || '尚未绑定 OJ 账号' }}</b>
+            <p class="binding-sync-message">{{ binding.message }}</p>
+          </div>
+          <div class="binding-summary-meta">
+            <small class="binding-last-sync"
+              >最近成功同步：{{ date(binding.last_success_at) }}</small
+            >
+            <p v-if="binding.provenance?.source === 'admin_import'" class="muted binding-footnote">
+              管理员导入录入，尚未完成本人归属核验；同步状态与归属核验分别记录。
+            </p>
+            <p
+              v-else-if="binding.provenance?.source === 'member_verified'"
+              class="muted binding-footnote"
+            >
+              已通过本人归属核验。
+            </p>
+            <p v-if="!binding.self_service" class="muted binding-footnote">
+              该平台的网页归属验证尚未开放，绑定或改绑请联系管理员。
+            </p>
+          </div>
+        </div>
+        <div v-if="binding.self_service || binding.account" class="chips binding-actions">
           <button
             v-if="needsCurrentVerification(binding)"
             class="btn"
@@ -167,39 +205,39 @@ onBeforeUnmount(close);
             </button></template
           >
         </div>
-        <p v-if="binding.provenance?.source === 'admin_import'" class="muted">
-          管理员导入录入，尚未完成本人归属核验；同步状态与归属核验分别记录。
-        </p>
-        <p v-else-if="binding.provenance?.source === 'member_verified'" class="muted">
-          已通过本人归属核验。
-        </p>
-        <p v-if="!binding.self_service" class="muted">
-          该平台的网页归属验证尚未开放，绑定或改绑请联系管理员。
-        </p>
       </div>
     </div>
-    <section v-if="selected" class="card" aria-labelledby="binding-operation-heading">
-      <h3 id="binding-operation-heading">
-        {{ selected.label }} ·
-        {{
-          {
-            verify: verifyingCurrent
-              ? '核验当前账号'
-              : selected.account
-                ? '验证新账号'
-                : '首次绑定',
-            'verify-current': '核验当前账号',
-            unbind: '确认解绑',
-            sync: '同步本人记录',
-          }[mode]
-        }}
-      </h3>
-      <button class="btn" :disabled="busy" @click="close">取消</button>
+    <section
+      v-if="selected"
+      class="card binding-operation"
+      aria-labelledby="binding-operation-heading"
+    >
+      <div class="binding-operation-heading">
+        <h3 id="binding-operation-heading">
+          {{ selected.label }} ·
+          {{
+            {
+              verify: verifyingCurrent
+                ? '核验当前账号'
+                : selected.account
+                  ? '验证新账号'
+                  : '首次绑定',
+              'verify-current': '核验当前账号',
+              unbind: '确认解绑',
+              sync: '同步本人记录',
+            }[mode]
+          }}
+        </h3>
+        <button class="btn" :disabled="busy" @click="close">取消</button>
+      </div>
       <template v-if="verifying">
         <p v-if="verifyingCurrent" role="note">
           仅核验当前账号的本人归属，保留现有绑定、AC、提交证据和训练挑战；核验成功后按现有流程同步记录。
         </p>
-        <form @submit.prevent="perform('verification', { account })">
+        <form
+          class="binding-verification-form"
+          @submit.prevent="perform('verification', { account })"
+        >
           <label
             >{{ mode === 'verify-current' ? '当前账号' : '新账号'
             }}<input
@@ -212,7 +250,7 @@ onBeforeUnmount(close);
             {{ busy ? '处理中…' : '申请验证码' }}
           </button>
         </form>
-        <div v-if="challenge">
+        <div v-if="challenge" class="binding-challenge">
           <p>
             请将验证码 <code>{{ challenge.code }}</code> 保存到 Codeforces 设置的 First
             name（名字）或 Organization（组织），然后确认验证。
@@ -228,14 +266,14 @@ onBeforeUnmount(close);
           当前账号：{{ selected.account }}。解绑或成功改绑会清理该平台的
           AC、提交证据及同步状态，并结束该平台进行中的训练挑战；收藏与历史学习资料保留，其他平台不受影响。
         </p>
-        <label
+        <label class="binding-password"
           >当前登录密码<input
             v-model="password"
             type="password"
             autocomplete="current-password"
             maxlength="256"
         /></label>
-        <label
+        <label class="binding-confirmation"
           ><input v-model="confirmed" type="checkbox" />{{
             verifyingCurrent ? '我确认核验当前账号的归属' : '我已确认平台、账号和以上数据影响'
           }}</label
@@ -266,3 +304,316 @@ onBeforeUnmount(close);
     </section>
   </section>
 </template>
+
+<style scoped>
+.oj-bindings.community-panel {
+  min-width: 0;
+  border-radius: 10px;
+  box-shadow: none;
+}
+.oj-bindings .binding-panel-heading,
+.binding-card-heading,
+.binding-operation-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.oj-bindings .binding-panel-heading h2 {
+  margin: 0;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+.oj-bindings .binding-intro {
+  margin: 10px 0 14px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.8;
+}
+.oj-bindings .oj-binding-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  border-top: 1px solid var(--line);
+}
+.oj-bindings .binding-operation {
+  min-width: 0;
+  padding: 18px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: var(--panel);
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+.oj-bindings .binding-card {
+  display: grid;
+  grid-template-columns: 180px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+  padding: 15px 0;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  overflow-wrap: anywhere;
+}
+.oj-bindings .binding-card:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.binding-card-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 120px) max-content;
+  justify-content: start;
+  gap: 8px;
+}
+.binding-platform-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.binding-platform-icon {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  object-fit: contain;
+}
+.oj-bindings .binding-card:hover {
+  border-color: var(--line);
+  transform: none;
+  box-shadow: none;
+}
+.binding-card-heading h3,
+.binding-operation-heading h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.6;
+}
+.binding-state {
+  display: inline-flex;
+  flex: none;
+  justify-self: start;
+  align-items: center;
+  min-height: 23px;
+  padding: 1px 8px;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--subtle-bg, var(--bg));
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.binding-state.bound {
+  border-color: color-mix(in srgb, var(--gh-link, var(--brand)) 25%, var(--line));
+  background: color-mix(in srgb, var(--gh-link, var(--brand)) 7%, var(--panel));
+  color: var(--gh-link, var(--brand));
+}
+.binding-state.pending {
+  color: var(--gh-attention, var(--muted));
+}
+.binding-account {
+  margin: 0;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.binding-sync-message {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.binding-last-sync {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+.binding-summary {
+  min-width: 0;
+}
+.binding-summary-main,
+.binding-summary-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 12px;
+  min-width: 0;
+}
+.binding-summary-meta {
+  gap: 3px 12px;
+  margin-top: 4px;
+}
+.oj-bindings .binding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  justify-content: flex-end;
+  max-width: 310px;
+  margin: 0;
+}
+.oj-bindings .btn {
+  min-height: 32px;
+  padding: 5px 11px;
+  border-radius: 6px;
+  font-size: 12px;
+  white-space: normal;
+  line-height: 1.6;
+}
+.binding-footnote {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.8;
+}
+.binding-footnote + .binding-footnote {
+  margin-top: 0;
+}
+.binding-feedback {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--subtle-bg, var(--bg));
+  color: var(--text);
+  font-size: 13px;
+  line-height: 1.7;
+}
+.binding-feedback-error {
+  border-color: color-mix(in srgb, var(--gh-attention, var(--muted)) 45%, var(--line));
+}
+.oj-bindings .binding-operation {
+  margin-top: 16px;
+  background: var(--subtle-bg, var(--bg));
+}
+.binding-operation-heading {
+  margin-bottom: 16px;
+}
+.binding-operation p {
+  margin: 12px 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.8;
+}
+.binding-verification-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 0;
+}
+.binding-verification-form > label,
+.binding-password {
+  display: flex;
+  flex: 1 1 220px;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  max-width: 420px;
+  color: var(--text);
+  font-size: 12px;
+}
+.oj-bindings .binding-operation input:not([type='checkbox']) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  border-radius: 6px;
+  background: var(--panel);
+  box-shadow: none;
+  font-size: 13px;
+}
+.binding-operation .binding-challenge {
+  margin-top: 16px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+}
+.binding-challenge code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.binding-confirmation {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 12px 0 16px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.8;
+}
+.oj-bindings .binding-confirmation input[type='checkbox'] {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  min-height: 15px;
+  padding: 0;
+  margin: 3px 0 0;
+  accent-color: var(--gh-link, var(--brand));
+  box-shadow: none;
+}
+.oj-bindings :is(button, input):focus-visible {
+  outline: 2px solid var(--gh-link, var(--brand));
+  outline-offset: 3px;
+}
+@media (max-width: 680px) {
+  .oj-bindings .binding-operation {
+    padding: 15px;
+  }
+  .oj-bindings .binding-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    padding: 14px 0;
+  }
+  .oj-bindings .binding-actions {
+    justify-content: flex-start;
+    max-width: none;
+  }
+}
+@container personal-center (max-width: 900px) {
+  .oj-bindings .binding-card {
+    grid-template-columns: 180px minmax(0, 1fr);
+    gap: 10px 16px;
+  }
+  .oj-bindings .binding-actions {
+    grid-column: 2;
+    justify-content: flex-start;
+    max-width: none;
+  }
+}
+@container personal-center (max-width: 600px) {
+  .oj-bindings .binding-card {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    padding: 14px 0;
+  }
+  .oj-bindings .binding-actions {
+    grid-column: 1;
+    justify-content: flex-start;
+    max-width: none;
+  }
+}
+@media (max-width: 400px) {
+  .binding-verification-form {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .binding-verification-form > label {
+    flex-basis: auto;
+  }
+}
+</style>
