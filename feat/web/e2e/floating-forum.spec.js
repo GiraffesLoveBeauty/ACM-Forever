@@ -122,7 +122,9 @@ test('the home illustration and forum entrance follow the selected theme', async
       colors.balloon = getComputedStyle(element.querySelector('.balloon-body')).backgroundImage;
       return colors;
     });
-    const entrance = await button.evaluate((element) => {
+    const entrance = await button.evaluate(async (element) => {
+      // Selecting a swatch updates aria-pressed before the color transitions finish.
+      await Promise.all(element.getAnimations().map((animation) => animation.finished));
       const { color, backgroundColor, borderTopColor } = getComputedStyle(element);
       return {
         'entrance label': color,
@@ -133,12 +135,20 @@ test('the home illustration and forum entrance follow the selected theme', async
     return { ...art, ...entrance };
   }
 
-  const palettes = [await readPalette()];
-  for (const name of ['晨雾', '林绿', '暖砂', '墨夜']) {
+  const palettes = [];
+  for (const [name, foreground] of [
+    ['原版', 'rgb(29, 55, 56)'],
+    ['晨雾', 'rgb(27, 36, 50)'],
+    ['林绿', 'rgb(29, 42, 22)'],
+    ['暖砂', 'rgb(44, 36, 28)'],
+    ['墨夜', 'rgb(233, 230, 224)'],
+  ]) {
     const swatch = page.getByRole('button', { name: `切换到${name}`, exact: true });
     await swatch.click();
     await expect(swatch).toHaveAttribute('aria-pressed', 'true');
-    palettes.push(await readPalette());
+    const palette = await readPalette();
+    expect(palette['entrance label'], `${name} entrance label`).toBe(foreground);
+    palettes.push(palette);
   }
   for (const part of Object.keys(palettes[0])) {
     expect(new Set(palettes.map((palette) => palette[part])).size, part).toBe(palettes.length);
