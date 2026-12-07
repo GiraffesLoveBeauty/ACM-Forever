@@ -45,7 +45,7 @@ const problems = [
     problem_id: 'cf_100A',
     problem_name: '通用题目（布局回归）',
     problem_rating: '1000',
-    tags: ['implementation', 'math', 'greedy', 'interactive'],
+    tags: ['implementation', 'math', 'greedy', 'interactive', 'dp', 'data structures'],
     has_secondary: false,
     time_basis: 'contest',
   },
@@ -80,7 +80,9 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test('Codeforces and Luogu problem tags share badge colors in Ink', async ({ page }) => {
+test('Codeforces algorithm tags use distinct colors with the Luogu badge style in Ink', async ({
+  page,
+}) => {
   await page.addInitScript(() => localStorage.setItem('acm-theme', 'ink'));
   await page.goto('/problem-bank.html?platform=all');
   await expect(page.locator('html')).toHaveClass(/\btheme-ink\b/);
@@ -92,6 +94,7 @@ test('Codeforces and Luogu problem tags share badge colors in Ink', async ({ pag
       const dot = getComputedStyle(element, '::before');
       return {
         color: badge.color,
+        radius: badge.borderRadius,
         border: badge.borderColor,
         background: badge.backgroundColor,
         dot: dot.backgroundColor,
@@ -104,10 +107,23 @@ test('Codeforces and Luogu problem tags share badge colors in Ink', async ({ pag
   const algorithm = await appearance(nativeAlgorithm);
   expect(algorithm.dot).toBe('rgb(41, 73, 180)');
   expect(algorithm.dotWidth).toBe('7px');
-  for (const name of ['模拟', '数学', '贪心']) {
+  for (const [name, dotColor] of [
+    ['模拟', 'rgb(52, 152, 219)'],
+    ['贪心', 'rgb(52, 152, 219)'],
+    ['数学', 'rgb(255, 193, 22)'],
+    ['动态规划', 'rgb(157, 61, 207)'],
+    ['数据结构', 'rgb(19, 194, 194)'],
+  ]) {
     const tag = list.getByText(name, { exact: true }).and(list.locator('.algorithm-tag'));
     await expect(tag).toBeVisible();
-    expect(await appearance(tag)).toEqual(algorithm);
+    const badge = await appearance(tag);
+    expect(badge).toMatchObject({
+      color: algorithm.color,
+      radius: algorithm.radius,
+      dotWidth: algorithm.dotWidth,
+      dot: dotColor,
+    });
+    expect(badge.background).not.toBe(algorithm.background);
   }
   const nativeSpecial = list.locator('.luogu-tag').filter({ hasText: /^O2优化$/ });
   const cfSpecial = list.locator('.algorithm-tag').filter({ hasText: /^交互题$/ });

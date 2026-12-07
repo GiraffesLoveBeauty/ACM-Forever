@@ -144,7 +144,7 @@ test('member algorithm labels retain category colours and source hints as static
     mounted.root,
     (n) => n.type === 'span' && String(n.props.class).split(' ').includes('bank-result-tag'),
   )[0];
-  assert.equal(result.props.style['--problem-tag-color'], '#2949b4');
+  assert.equal(result.props.style['--problem-tag-color'], '#3498db');
   assert.match(result.props.title, /difference_array.*AI 自动/);
   assert.doesNotMatch(result.props.title, /点击筛选/);
   assert.equal(result.props['data-tag-category'], 'strategy');

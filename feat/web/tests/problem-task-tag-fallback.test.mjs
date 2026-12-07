@@ -121,7 +121,7 @@ test('omitted task tags stay hidden without a misleading empty-tag placeholder',
   }
 });
 
-test('CF task tags display Chinese with Luogu algorithm colors and preserve unknown labels', async () => {
+test('CF task tags display Chinese with category colors and preserve unknown labels', async () => {
   const mounted = await render({
     platform: 'codeforces',
     problem_id: 'cf_100A',
@@ -137,7 +137,7 @@ test('CF task tags display Chinese with Luogu algorithm colors and preserve unkn
     );
     assert.deepEqual(
       tags.map((tag) => tag.props.style['--problem-tag-color']),
-      ['#2949b4', '#2949b4', '#85928d'],
+      ['#ffc116', '#2949b4', '#85928d'],
     );
   } finally {
     mounted.unmount();

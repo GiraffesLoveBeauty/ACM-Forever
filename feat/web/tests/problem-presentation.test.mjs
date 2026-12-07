@@ -119,7 +119,7 @@ test('native text remains visible without introducing a CF conversion', () => {
   assert.equal(presentation('-1', 'nowcoder').label, '难度未知');
 });
 
-test('CF tags, Chinese aliases and taxonomy IDs follow the Luogu tag palette', () => {
+test('CF tags, Chinese aliases and taxonomy IDs use distinct category colors', () => {
   const cases = {
     strategy: [
       'greedy',
@@ -168,16 +168,19 @@ test('CF tags, Chinese aliases and taxonomy IDs follow the Luogu tag palette', (
     special: ['interactive', '交互题', 'communication', '通信题', '*special'],
     other: ['unknown new tag'],
   };
+  const categoryColors = new Set();
   for (const [category, labels] of Object.entries(cases)) {
-    const color = nativeColor(
-      category === 'other' ? undefined : category === 'special' ? 'orange-3' : 'lapis-3',
-    );
+    const color = algorithmCategory(labels[0]).color;
+    categoryColors.add(color);
     for (const label of labels) {
       const tag = algorithmCategory(label);
       assert.equal(tag.category, category, label);
       assert.equal(tag.color, color, label);
     }
   }
+  assert.equal(categoryColors.size, Object.keys(cases).length);
+  assert.equal(algorithmCategory('interactive').color, nativeColor('orange-3'));
+  assert.equal(algorithmCategory('unknown new tag').color, nativeColor());
   assert.deepEqual(algorithmCategory(' MATH '), algorithmCategory({ id: 'math', name_zh: '数学' }));
   assert.equal(algorithmCategory({ name_zh: '新算法', category: '图论与树' }).category, 'graph');
 });

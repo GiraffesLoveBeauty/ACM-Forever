@@ -1,16 +1,16 @@
 import { nativeColor } from './luogu-problems.js';
 
 // Display rules only: these categories never change a stored tag, filter key or rating.
-const CATEGORY_NAMES = {
-  strategy: '基础与策略',
-  graph: '搜索与图论',
-  dp: '动态规划',
-  structure: '数据结构',
-  math: '数学与数论',
-  string: '字符串',
-  geometry: '计算几何',
-  special: '特殊题目',
-  other: '其他 / 尚未归类',
+const CATEGORIES = {
+  strategy: { name: '基础与策略', colorToken: 'blue-3' },
+  graph: { name: '搜索与图论', colorToken: 'lapis-3' },
+  dp: { name: '动态规划', colorToken: 'purple-3' },
+  structure: { name: '数据结构', colorToken: 'cyan-3' },
+  math: { name: '数学与数论', colorToken: 'gold-3' },
+  string: { name: '字符串', colorToken: 'green-3' },
+  geometry: { name: '计算几何', colorToken: 'pink-3' },
+  special: { name: '特殊题目', colorToken: 'orange-3' },
+  other: { name: '其他 / 尚未归类' },
 };
 // Exact aliases include CF source labels and the existing Chinese taxonomy IDs.
 const ALIASES = {
@@ -57,11 +57,8 @@ export function algorithmCategory(tag) {
       .filter((value) => typeof value === 'string')
       .map((value) => categoryByAlias.get(aliasKey(value)))
       .find(Boolean) || 'other';
-  // Luogu uses one color for all algorithm groups and another for special problems.
-  const color = nativeColor(
-    category === 'other' ? undefined : category === 'special' ? 'orange-3' : 'lapis-3',
-  );
-  return { category, name: CATEGORY_NAMES[category], color };
+  const { name, colorToken } = CATEGORIES[category];
+  return { category, name, color: nativeColor(colorToken) };
 }
 
 export function normalizeTags(tags) {
