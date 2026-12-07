@@ -1,4 +1,4 @@
-/* Bounded semantic surfaces keep these colours readable in custom themes too. */
+/* Bounded difficulty surfaces keep rating colours readable in custom themes too. */
 :root {
   --problem-color-neutral: #52616a;
   --problem-color-gray: #5e6570;
@@ -58,7 +58,6 @@
 .problem-tone-pink {
   --problem-color: var(--problem-color-pink);
 }
-.algorithm-tag,
 .problem-difficulty {
   --problem-badge-base: #fffefa;
   display: inline-flex;
@@ -78,12 +77,39 @@
   overflow-wrap: anywhere;
   text-align: left;
   vertical-align: middle;
+  font-weight: 700;
 }
-[data-theme='dark'] :is(.algorithm-tag, .problem-difficulty) {
+[data-theme='dark'] .problem-difficulty {
   --problem-badge-base: #192526;
 }
-.problem-difficulty {
-  font-weight: 700;
+.algorithm-tag,
+.luogu-tag,
+.luogu-difficulty {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 5px 10px;
+  border: 1px solid color-mix(in srgb, var(--problem-tag-color) 40%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--problem-tag-color) 8%, transparent);
+  color: var(--text, #243c34);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+  vertical-align: middle;
+}
+:is(.algorithm-tag, .luogu-tag, .luogu-difficulty)::before {
+  content: '';
+  flex: 0 0 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: var(--problem-tag-color);
 }
 .problem-tags {
   display: inline-flex;
@@ -102,10 +128,10 @@ button.algorithm-tag {
   cursor: pointer;
 }
 button.algorithm-tag:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--problem-color) 15%, var(--problem-badge-base));
+  background: color-mix(in srgb, var(--problem-tag-color) 15%, transparent);
 }
 button.algorithm-tag:focus-visible {
-  outline: 2px solid var(--problem-color);
+  outline: 2px solid var(--focus, currentColor);
   outline-offset: 3px;
 }
 button.algorithm-tag:disabled {
