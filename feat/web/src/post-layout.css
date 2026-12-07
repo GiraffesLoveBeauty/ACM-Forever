@@ -155,6 +155,10 @@ html body.endfield-design .forum-feed-posts-grid > .forum-post-card {
 body.endfield-design .forum-post-layout {
   width: min(94%, 1200px);
 }
+/* The desktop navigation occupies part of #app's width. */
+html.github-design body #app > .forum-post-layout {
+  width: min(94%, 1200px);
+}
 body.endfield-design .forum-post-columns {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 220px;

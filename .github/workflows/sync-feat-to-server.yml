@@ -9,6 +9,12 @@ on:
       - main
     paths:
       - 'feat/**'
+      - 'docs/api.md'
+      - 'Android_APP/tests/**'
+      - 'Android_APP/app/app/src/main/assets/reader/**'
+      - 'tools/ci/**'
+      - '.github/workflows/api-tests.yml'
+      - '.github/workflows/browser-tests.yml'
       - '.github/workflows/sync-feat-to-server.yml'
   workflow_dispatch:
     inputs:
@@ -32,8 +38,52 @@ env:
   ARCHIVE_NAME: acm-forever-feat.tar.gz
 
 jobs:
+  scope:
+    name: Check deployment scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      deploy: ${{ steps.scope.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          fetch-depth: 2
+      - name: Identify application changes
+        id: scope
+        shell: bash
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
+            BEFORE_SHA="$(git hash-object -t tree --stdin </dev/null)"
+          elif ! git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BEFORE_SHA"
+          fi
+          changed="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- feat .github/workflows/sync-feat-to-server.yml)"
+          if [ -n "$changed" ]; then
+            echo 'deploy=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'deploy=false' >> "$GITHUB_OUTPUT"
+          fi
+
+  api-tests:
+    uses: ./.github/workflows/api-tests.yml
+
+  browser-tests:
+    uses: ./.github/workflows/browser-tests.yml
+    with:
+      upload_build: true
+
   sync:
     name: Sync feat directory
+    needs: [scope, api-tests, browser-tests]
+    if: needs.scope.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -55,27 +105,17 @@ jobs:
             exit 1
           fi
 
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+      - name: Download tested frontend
+        uses: actions/download-artifact@v4
         with:
-          node-version: "22"
-
-      - name: Set up pnpm
-        uses: pnpm/action-setup@v4
-        with:
-          version: "11.25.0"
-
-      - name: Build Vue frontend
-        working-directory: feat/web
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build
+          name: web-dist
+          path: feat/web/dist/
 
       - name: Verify server connection
         shell: bash
         run: |
           set -euo pipefail
-          for attempt in {1..12}; do
+          for ((attempt = 1; attempt <= 12; attempt++)); do
             if timeout 5 bash -c "</dev/tcp/${SERVER_HOST}/${SERVER_PORT}" 2>/dev/null; then
               echo "Server is reachable."
               exit 0
@@ -120,97 +160,8 @@ jobs:
           envs: ACM_DEPLOY_START_SERVICE
           script: |
             set -eu
-
-            if [ "$(id -u)" -ne 0 ]; then
-              echo "Deployment must run as root."
-              exit 1
-            fi
-            for executable in python3 curl tar systemctl; do
-              if ! command -v "$executable" >/dev/null 2>&1; then
-                echo "Missing server dependency: $executable. See docs/public-server-deployment.md."
-                exit 1
-              fi
-            done
-
-            target="/root/acm-forever-feat"
             archive="/root/acm-forever-feat.tar.gz"
-            data_dir="/root/acm-forever-data"
-            env_file="$data_dir/.env"
-            service_dir="/etc/systemd/system"
-            start_service="${ACM_DEPLOY_START_SERVICE:-true}"
-            case "$start_service" in
-              true|false) ;;
-              *) echo "Invalid ACM_DEPLOY_START_SERVICE value."; exit 1 ;;
-            esac
-            if [ "$start_service" = true ] && [ ! -s "$env_file" ]; then
-              echo "Create $env_file and restore the database/uploads before starting the service."
-              exit 1
-            fi
-            if [ "$start_service" = false ] && systemctl is-active --quiet acm-forever-webui.service; then
-              echo "The service is already running. Enable start_service for a normal deployment."
-              exit 1
-            fi
-
-            stage="$(mktemp -d /root/.acm-forever-feat.stage.XXXXXX)"
-            backup="/root/.acm-forever-feat.backup.$$"
-            had_previous=0
-
-            cleanup() {
-              status=$?
-              if [ "$status" -ne 0 ] && [ "$had_previous" -eq 1 ] && [ ! -e "$target" ] && [ -e "$backup" ]; then
-                mv "$backup" "$target"
-              fi
-              rm -rf "$stage"
-              rm -f "$archive"
-              if [ "$status" -eq 0 ] && [ "$had_previous" -eq 1 ]; then
-                rm -rf "$backup"
-              fi
-              exit "$status"
-            }
-            trap cleanup EXIT
-
-            test -s "$archive"
-            tar -tzf "$archive" >/dev/null
-            tar -xzf "$archive" -C "$stage"
-            test -s "$stage/web/dist/index.html"
-            test -s "$stage/api/deploy/acm-forever-webui.service"
-
-            mkdir -p "$data_dir" "$service_dir"
-            if [ ! -x "$data_dir/venv/bin/python" ]; then
-              python3 -m venv "$data_dir/venv"
-            fi
-            "$data_dir/venv/bin/python" -m pip install -r "$stage/api/requirements.txt"
-
-            if [ -e "$target" ]; then
-              mv "$target" "$backup"
-              had_previous=1
-            fi
-            mv "$stage" "$target"
-            echo "Synced feat directory to $target"
-
-            service_source="$target/api/deploy/acm-forever-webui.service"
-            install -m 0644 "$service_source" "$service_dir/acm-forever-webui.service"
-            install -m 0755 "$target/api/deploy/acm-logs" /usr/local/bin/acm-logs
-            systemctl daemon-reload
-            if [ "$start_service" = false ]; then
-              echo "Code, dependencies and systemd unit installed. Service startup was explicitly disabled."
-              echo "Restore the database/uploads, configure $env_file, then rerun with start_service enabled."
-              exit 0
-            fi
-
-            systemctl enable acm-forever-webui.service
-            systemctl restart acm-forever-webui.service
-            for attempt in $(seq 1 20); do
-              if systemctl is-active --quiet acm-forever-webui.service \
-                && curl --fail --silent --show-error --max-time 3 \
-                  http://127.0.0.1:8088/health >/dev/null; then
-                echo "ACM-Forever WebUI is healthy on port 8088."
-                break
-              fi
-              if [ "$attempt" -eq 20 ]; then
-                echo "ACM-Forever WebUI failed to become healthy. Recent service log:"
-                journalctl -u acm-forever-webui.service -n 60 --no-pager
-                exit 1
-              fi
-              sleep 2
-            done
+            installer="$(mktemp /root/.acm-forever-install.XXXXXX)"
+            trap 'rm -f "$installer" "$archive"' EXIT
+            tar -xzf "$archive" -O ./api/deploy/install-feat.sh > "$installer"
+            bash "$installer"

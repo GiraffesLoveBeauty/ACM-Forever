@@ -63,7 +63,9 @@ for (const authFirst of [false, true]) {
         await expect.poll(() => requests.length).toBe(1);
         if (!authFirst) await expectPublicContent(requests[0]);
         releaseAuth();
-        await expect(page.getByRole('button', { name: '退出', exact: true })).toBeVisible();
+        await expect(
+          page.getByRole('banner').getByRole('button', { name: '退出', exact: true }),
+        ).toBeVisible();
         await expect.poll(() => requests.length).toBe(2);
         releaseData();
         await expectPublicContent(requests[1]);
