@@ -2,10 +2,13 @@ name: Browser regression
 
 on:
   pull_request:
-    paths: ["feat/web/**", "feat/api/**", ".github/workflows/browser-tests.yml"]
-  push:
-    branches: [main]
-    paths: ["feat/web/**", "feat/api/**", ".github/workflows/browser-tests.yml"]
+    paths: ["feat/web/**", "feat/api/**", ".github/workflows/browser-tests.yml", ".github/workflows/sync-feat-to-server.yml"]
+  workflow_call:
+    inputs:
+      upload_build:
+        description: Save the tested frontend for deployment
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -15,7 +18,10 @@ jobs:
   browser:
     # Playwright 1.56.1 supports Ubuntu 24.04; ubuntu-latest now selects 26.04.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: feat/web
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -27,13 +33,25 @@ jobs:
       - uses: pnpm/action-setup@v4
         with:
           version: "11.25.0"
-      - run: python -m pip install -r feat/api/requirements.txt
-      - working-directory: feat/web
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm exec playwright install --with-deps chromium
-          pnpm build
-          pnpm test:e2e
+      - name: Install API dependencies
+        working-directory: .
+        run: python -m pip install -r feat/api/requirements.txt
+      - name: Install frontend dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+      - name: Build Vue frontend
+        run: pnpm build
+      - name: Run browser regression tests
+        run: pnpm test:e2e
+      - name: Save tested frontend
+        if: inputs.upload_build
+        uses: actions/upload-artifact@v4
+        with:
+          name: web-dist
+          path: feat/web/dist/
+          if-no-files-found: error
+          retention-days: 1
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

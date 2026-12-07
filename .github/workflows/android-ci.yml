@@ -6,6 +6,12 @@ on:
       - Android_APP/**
       - .github/workflows/android-ci.yml
       - .github/workflows/android-release.yml
+  push:
+    branches: [main]
+    paths:
+      - Android_APP/**
+      - .github/workflows/android-ci.yml
+      - .github/workflows/android-release.yml
   workflow_dispatch:
 
 permissions:
@@ -14,6 +20,7 @@ permissions:
 jobs:
   android:
     runs-on: ubuntu-latest
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
