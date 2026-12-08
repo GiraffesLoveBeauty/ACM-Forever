@@ -35,7 +35,6 @@ async function dragForumLink(page, link, touch, destination) {
   const session = await page.context().newCDPSession(page);
   try {
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
-    // A single instantaneous move can leave Chromium suppressing subsequent touch clicks.
     const steps = 6;
     for (let step = 1; step <= steps; step++) {
       await page.evaluate(() => new Promise(requestAnimationFrame));
@@ -50,6 +49,16 @@ async function dragForumLink(page, link, touch, destination) {
   } finally {
     await session.detach();
   }
+}
+
+async function reopenWithoutTouchGesture(page) {
+  // Chromium can retain click suppression from CDP drags even after a reload.
+  // A new page keeps the persisted position while giving taps a fresh input state.
+  const freshPage = await page.context().newPage();
+  await freshPage.setViewportSize(page.viewportSize());
+  await freshPage.goto(page.url());
+  await page.close();
+  return freshPage;
 }
 
 async function expectSamePosition(link, previous) {
@@ -193,7 +202,7 @@ test('dragging preserves position across routes and reloads, and activation open
 }, { project }) => {
   const touch = project.name === 'mobile';
   await page.goto('/');
-  const link = forumLink(page);
+  let link = forumLink(page);
   await expect(link).toBeVisible();
   const initial = await link.boundingBox();
   const viewport = page.viewportSize();
@@ -227,8 +236,13 @@ test('dragging preserves position across routes and reloads, and activation open
     )
     .toBe(true);
 
-  if (touch) await link.tap();
-  else await link.click();
+  if (touch) {
+    const resized = await link.boundingBox();
+    page = await reopenWithoutTouchGesture(page);
+    link = forumLink(page);
+    await expectSamePosition(link, resized);
+    await link.tap();
+  } else await link.click();
   await expect(page).toHaveURL(forumURL);
   await expect(page.locator('.forum-post-card').first()).toBeVisible();
   await expect(link).toBeHidden();
@@ -305,7 +319,13 @@ test('the floating entrance stays below the mobile navigation after dragging and
   await expect.poll(gapBelowNavigation).toBeGreaterThanOrEqual(0);
   await expect.poll(gapBelowNavigation).toBeLessThan(16);
 
-  await navigation.getByRole('link', { name: '首页', exact: true }).tap();
+  const persisted = await link.boundingBox();
+  page = await reopenWithoutTouchGesture(page);
+  await expectSamePosition(forumLink(page), persisted);
+  await page
+    .getByRole('complementary', { name: '主导航' })
+    .getByRole('link', { name: '首页', exact: true })
+    .tap();
   await expect(page).toHaveURL(homeURL);
 });
 
@@ -368,4 +388,71 @@ test('forum deep links keep filters and restore the reading position after openi
   await page.goto(`/post.html?${legacy}`);
   await page.getByRole('link', { name: /返回论坛/ }).click();
   await expect(page).toHaveURL(matchesFilters);
+});
+
+test('a legacy forum anchor keeps its target when delayed categories arrive', async ({ page }) => {
+  await page.setViewportSize({ ...page.viewportSize(), height: 400 });
+  await page.addInitScript(() => {
+    sessionStorage.setItem('acm.forum.scroll:/forum.html?view=list', '1400');
+  });
+  let releaseCategories;
+  const categoriesGate = new Promise((resolve) => (releaseCategories = resolve));
+  await page.route('**/api/forum/categories', async (route) => {
+    await categoriesGate;
+    await route.continue();
+  });
+  try {
+    await page.goto('/index.html#forum-feed');
+    await expect(page).toHaveURL(/\/forum\.html#forum-feed$/);
+    await expect(page.locator('#forum-feed')).toHaveAttribute('aria-busy', 'false');
+    await expect(page.locator('.forum-directory-card')).toHaveCount(1);
+  } finally {
+    releaseCategories();
+  }
+  await expect(page.locator('.forum-directory-card').nth(1)).toBeVisible();
+  await expect
+    .poll(() =>
+      page
+        .locator('#forum-feed')
+        .evaluate((element) => Math.abs(element.getBoundingClientRect().top - 110)),
+    )
+    .toBeLessThan(2);
+});
+
+test('scrolling while the forum feed is loading cancels the saved position restore', async ({
+  page,
+}) => {
+  const viewport = { ...page.viewportSize(), height: 400 };
+  await page.setViewportSize(viewport);
+  await page.addInitScript(() => {
+    sessionStorage.setItem('acm.forum.scroll:/forum.html?view=list', '1400');
+  });
+  let releaseFeed, releaseCategories;
+  const feedGate = new Promise((resolve) => (releaseFeed = resolve));
+  const categoriesGate = new Promise((resolve) => (releaseCategories = resolve));
+  await page.route('**/api/forum/**', async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname === '/api/forum/categories') await categoriesGate;
+    if (url.pathname === '/api/forum/posts' && url.searchParams.get('page_size') === '12')
+      await feedGate;
+    await route.continue();
+  });
+  try {
+    await page.goto('/forum.html?view=list');
+    await expect(page.locator('#forum-feed')).toHaveAttribute('aria-busy', 'true');
+    await page.mouse.move(viewport.width / 2, viewport.height / 2);
+    await page.mouse.wheel(0, 350);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+    const readingPosition = await page.evaluate(() => scrollY);
+    releaseFeed();
+    await expect(page.locator('#forum-feed')).toHaveAttribute('aria-busy', 'false');
+    releaseCategories();
+    await expect(page.locator('.forum-directory-card').nth(1)).toBeVisible();
+    await expect
+      .poll(() => page.evaluate((previous) => Math.abs(scrollY - previous), readingPosition))
+      .toBeLessThan(2);
+  } finally {
+    releaseFeed();
+    releaseCategories();
+  }
 });

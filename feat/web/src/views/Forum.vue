@@ -35,15 +35,27 @@ let renderedAddress = null,
   loadVersion = 0,
   categoriesReady;
 let pendingScrollRestore = null;
+const scrollInputEvents = ['wheel', 'touchmove', 'keydown'];
 function stopScrollRestore() {
   if (!pendingScrollRestore) return;
   window.removeEventListener('scroll', noteReadingPosition);
+  for (const type of scrollInputEvents) window.removeEventListener(type, cancelScrollRestore);
   pendingScrollRestore = null;
 }
-function noteReadingPosition() {
-  if (!pendingScrollRestore || window.scrollY === pendingScrollRestore.startY) return;
-  renderedAddress = pendingScrollRestore.address;
+function cancelScrollRestore(event) {
+  if (
+    event?.type === 'keydown' &&
+    !['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)
+  )
+    return;
+  if (!pendingScrollRestore) return;
+  if (pendingScrollRestore.ready) renderedAddress = pendingScrollRestore.address;
   stopScrollRestore();
+}
+function noteReadingPosition() {
+  if (!pendingScrollRestore?.ready || route.hash || window.scrollY === pendingScrollRestore.startY)
+    return;
+  cancelScrollRestore();
 }
 function rememberScroll(address) {
   noteReadingPosition();
@@ -59,6 +71,7 @@ function navigate(changes, replace = false) {
   return router[replace ? 'replace' : 'push']({
     path: route.path,
     query: forumQuery({ ...filters.value, ...changes }),
+    hash: replace ? route.hash : '',
   });
 }
 function changeViewMode(mode) {
@@ -86,6 +99,12 @@ async function load() {
   loading.value = true;
   error.value = '';
   const requestedAddress = listAddress.value;
+  if (typeof window !== 'undefined') {
+    pendingScrollRestore = { address: requestedAddress, startY: window.scrollY, ready: false };
+    // Track user input throughout loading while the layout is still changing.
+    for (const type of scrollInputEvents)
+      window.addEventListener(type, cancelScrollRestore, { passive: true });
+  }
   try {
     const data = await request(
       '/forum/posts?' +
@@ -109,24 +128,38 @@ async function load() {
     loading.value = false;
     await nextTick();
     if (version !== loadVersion || listAddress.value !== requestedAddress) return;
+    if (pendingScrollRestore) {
+      pendingScrollRestore.ready = true;
+      pendingScrollRestore.startY = window.scrollY;
+      window.addEventListener('scroll', noteReadingPosition, { passive: true });
+    }
     try {
-      const stored = sessionStorage.getItem('acm.forum.scroll:' + requestedAddress);
+      const stored = route.hash
+        ? null
+        : sessionStorage.getItem('acm.forum.scroll:' + requestedAddress);
       const position = Number(stored);
-      if (stored !== null && Number.isFinite(position) && position >= 0) {
+      if (
+        pendingScrollRestore &&
+        (route.hash || (stored !== null && Number.isFinite(position) && position >= 0))
+      ) {
         // Category cards above the feed can change its position as they load.
-        pendingScrollRestore = { address: requestedAddress, startY: window.scrollY };
-        window.addEventListener('scroll', noteReadingPosition, { passive: true });
         await categoriesReady;
         await nextTick();
         if (version !== loadVersion || listAddress.value !== requestedAddress) return;
+        noteReadingPosition();
         if (pendingScrollRestore) {
           stopScrollRestore();
-          window.scrollTo?.(0, position);
+          if (route.hash) {
+            const target = window.document?.getElementById(decodeURIComponent(route.hash.slice(1)));
+            if (target)
+              window.scrollTo?.(0, window.scrollY + target.getBoundingClientRect().top - 110);
+          } else if (stored !== null) window.scrollTo?.(0, position);
         }
       }
     } catch {
       /* Browsing still works when storage is disabled. */
     }
+    stopScrollRestore();
     renderedAddress = requestedAddress;
   } catch (e) {
     if (
@@ -134,6 +167,7 @@ async function load() {
       version === loadVersion &&
       listAddress.value === requestedAddress
     ) {
+      stopScrollRestore();
       error.value = e.message;
       loading.value = false;
     }

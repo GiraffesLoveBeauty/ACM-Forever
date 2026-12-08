@@ -187,6 +187,36 @@ test('a saved position still restores after delayed categories when the reader s
   assert.deepEqual(scrolls, [800]);
 });
 
+test('a shared anchor takes priority over the saved position after delayed categories', async () => {
+  positions.set('acm.forum.scroll:/forum.html?view=list', '800');
+  holdCategories = true;
+  await open('/forum.html?view=list#forum-feed');
+  pendingCategories.shift()();
+  await settle();
+  assert.deepEqual(scrolls, []);
+  assert.equal(mounted.router.currentRoute.value.hash, '#forum-feed');
+});
+
+for (const type of ['wheel', 'touchmove', 'keydown']) {
+  test(`${type} while the feed is loading cancels the saved position restore`, async () => {
+    const key = 'acm.forum.scroll:/forum.html?view=list';
+    positions.set(key, '800');
+    holdFeed = true;
+    holdCategories = true;
+    await open('/forum.html?view=list');
+    window.dispatchEvent(Object.assign(new Event(type), { key: 'PageDown' }));
+    scrollY = 350;
+    window.dispatchEvent(new Event('scroll'));
+    pendingFeeds.shift()();
+    await settle();
+    pendingCategories.shift()();
+    await settle();
+    assert.deepEqual(scrolls, []);
+    await mounted.router.push('/post.html?id=1');
+    assert.equal(positions.get(key), '350');
+  });
+}
+
 test('scrolling down and back to the top cancels the pending restore', async () => {
   const key = 'acm.forum.scroll:/forum.html?view=list';
   positions.set(key, '800');
@@ -260,6 +290,7 @@ test('leaving a loading listing does not overwrite its saved reading position', 
   mounted.router.back();
   await settle();
   scrollY = 100;
+  window.dispatchEvent(new Event('wheel'));
   await mounted.router.push('/post.html?id=1');
   await settle();
   assert.equal(positions.get('acm.forum.scroll:/forum.html?view=list'), '1800');
@@ -328,8 +359,9 @@ test('sorting resets the page and retains the current search', async () => {
   assert.equal(mounted.router.currentRoute.value.query.q, '图论');
 });
 test('view mode can be shared and a page beyond the end is corrected', async () => {
-  await open('/forum.html?page=99&view=list');
+  await open('/forum.html?page=99&view=list#forum-feed');
   assert.equal(mounted.router.currentRoute.value.query.page, '3');
+  assert.equal(mounted.router.currentRoute.value.hash, '#forum-feed');
   await click('网格');
   assert.equal(mounted.router.currentRoute.value.query.view, 'grid');
 });
