@@ -97,6 +97,11 @@ const open = async (path) => {
   mounted = await mount(
     { render: () => h(RouterView) },
     [
+      {
+        path: '/',
+        alias: '/index.html',
+        redirect: (to) => ({ path: '/forum.html', query: to.query, hash: to.hash }),
+      },
       { path: '/forum.html', component: Forum },
       { path: '/post.html', component: { render: () => h('p', '帖子') } },
     ],
@@ -252,6 +257,49 @@ test('vertical motion without a wheel, touch, or key event cancels restoration w
   assert.equal(positions.get(key), '350');
 });
 
+for (const feedLoading of [true, false]) {
+  test(`an explicit anchor after scrolling waits for ${feedLoading ? 'the feed and categories' : 'categories'}`, async () => {
+    positions.set('acm.forum.scroll:/forum.html?view=list', '1400');
+    holdFeed = feedLoading;
+    holdCategories = true;
+    window.document.getElementById = (id) =>
+      id === 'forum-feed' ? { getBoundingClientRect: () => ({ top: 1000 - scrollY }) } : null;
+    await open('/forum.html?view=list');
+    scrollPage(350);
+    await mounted.router.push('/forum.html?view=list#forum-feed');
+    await settle();
+    scrollFromRouter(400); // Initial anchor positioning clamps against the loading layout.
+    if (feedLoading) {
+      pendingFeeds.shift()();
+      await settle();
+    }
+    assert.deepEqual(scrolls, []);
+    pendingCategories.shift()();
+    await settle();
+    assert.deepEqual(scrolls, [890]);
+    assert.equal(calls.filter((url) => url.includes('page_size=12')).length, 1);
+  });
+}
+
+test('scrolling again cancels the explicit anchor while categories are pending', async () => {
+  positions.set('acm.forum.scroll:/forum.html?view=list', '1400');
+  holdCategories = true;
+  window.document.getElementById = () => ({
+    getBoundingClientRect: () => ({ top: 1000 - scrollY }),
+  });
+  await open('/forum.html?view=list');
+  scrollPage(350);
+  await mounted.router.push('/forum.html?view=list#forum-feed');
+  await settle();
+  scrollFromRouter(400);
+  scrollPage(450);
+  pendingCategories.shift()();
+  await settle();
+  assert.deepEqual(scrolls, []);
+  await mounted.router.push('/post.html?id=1');
+  assert.equal(positions.get('acm.forum.scroll:/forum.html?view=list'), '450');
+});
+
 test('horizontal wheel and caret movement leave the saved position pending', async () => {
   positions.set('acm.forum.scroll:/forum.html?view=list', '800');
   holdFeed = true;
@@ -292,9 +340,18 @@ test('canonical scroll keys preserve zero and take priority over older paths', a
 test('restoring from the old index path migrates the normalized address', async () => {
   positions.set('acm.forum.scroll:/index.html?page=2&view=list', '800');
   positions.set('acm.forum.scroll:/?page=2&view=list', '700');
-  await open('/forum.html?view=list&page=2');
+  await open('/index.html?view=list&page=2');
   assert.deepEqual(scrolls, [800]);
   assert.equal(positions.get('acm.forum.scroll:/forum.html?page=2&view=list'), '800');
+});
+
+test('restoring from the old root path prioritizes its own saved position, including zero', async () => {
+  positions.set('acm.forum.scroll:/index.html?page=2&view=list', '800');
+  positions.set('acm.forum.scroll:/?page=2&view=list', '0');
+  await open('/?view=list&page=2');
+  assert.equal(mounted.router.currentRoute.value.redirectedFrom.path, '/');
+  assert.deepEqual(scrolls, [0]);
+  assert.equal(positions.get('acm.forum.scroll:/forum.html?page=2&view=list'), '0');
 });
 
 test('invalid positions fall through to a valid old root entry for the same filters', async () => {

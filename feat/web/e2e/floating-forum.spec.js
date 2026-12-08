@@ -506,6 +506,19 @@ test('scrolling while the forum feed is loading cancels the saved position resto
   });
 });
 
+async function dragNativeScrollbar(page) {
+  const { edge, gutter } = await page.evaluate(() => ({
+    edge: document.documentElement.clientWidth,
+    gutter: innerWidth - document.documentElement.clientWidth,
+  }));
+  expect(gutter).toBeGreaterThan(0);
+  const x = edge + gutter / 2;
+  await page.mouse.move(x, 75);
+  await page.mouse.down();
+  await page.mouse.move(x, 175, { steps: 6 });
+  await page.mouse.up();
+}
+
 test('dragging the native scrollbar while the forum feed loads keeps the new reading position', async ({
   baseURL,
 }, { project }) => {
@@ -518,19 +531,51 @@ test('dragging the native scrollbar while the forum feed loads keeps the new rea
   });
   try {
     const page = await browser.newPage({ baseURL, viewport: { width: 1280, height: 400 } });
-    await expectScrollWhileForumLoads(page, async () => {
-      const { edge, gutter } = await page.evaluate(() => ({
-        edge: document.documentElement.clientWidth,
-        gutter: innerWidth - document.documentElement.clientWidth,
-      }));
-      expect(gutter).toBeGreaterThan(0);
-      const x = edge + gutter / 2;
-      await page.mouse.move(x, 75);
-      await page.mouse.down();
-      await page.mouse.move(x, 175, { steps: 6 });
-      await page.mouse.up();
-    });
+    await expectScrollWhileForumLoads(page, () => dragNativeScrollbar(page));
   } finally {
+    await browser.close();
+  }
+});
+
+test('the skip link still follows the final feed after dragging the native scrollbar', async ({
+  baseURL,
+}, { project }) => {
+  test.skip(project.name !== 'desktop', 'The native scrollbar is desktop-only.');
+  const launchOptions = project.use.launchOptions;
+  const browser = await chromium.launch({
+    ...launchOptions,
+    ignoreDefaultArgs: ['--hide-scrollbars'],
+    args: [...(launchOptions?.args ?? []), '--disable-features=OverlayScrollbar'],
+  });
+  const page = await browser.newPage({ baseURL, viewport: { width: 1280, height: 400 } });
+  const { releaseFeed, releaseCategories } = await holdForumRequests(page);
+  try {
+    await page.goto('/forum.html?view=list');
+    await expect(page.locator('#forum-feed')).toHaveAttribute('aria-busy', 'true');
+    await dragNativeScrollbar(page);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
+    const skipLink = page.getByRole('link', { name: '跳到讨论话题' });
+    for (let step = 0; step < 50; step++) {
+      await page.keyboard.press('Tab');
+      if (await skipLink.evaluate((element) => element === document.activeElement)) break;
+    }
+    await expect(skipLink).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/forum\.html\?view=list#forum-feed$/);
+    releaseFeed();
+    await expect(page.locator('#forum-feed')).toHaveAttribute('aria-busy', 'false');
+    releaseCategories();
+    await expect(page.locator('.forum-directory-card').nth(1)).toBeVisible();
+    await expect
+      .poll(() =>
+        page
+          .locator('#forum-feed')
+          .evaluate((element) => Math.abs(element.getBoundingClientRect().top - 110)),
+      )
+      .toBeLessThan(2);
+  } finally {
+    releaseFeed();
+    releaseCategories();
     await browser.close();
   }
 });
@@ -564,16 +609,26 @@ test('horizontal wheel and moving the search caret keep the pending saved positi
   }
 });
 
-test('a legacy deep link restores and migrates its previous reading position', async ({ page }) => {
-  await page.setViewportSize({ ...page.viewportSize(), height: 650 });
-  await page.addInitScript(() => {
-    sessionStorage.setItem('acm.forum.scroll:/index.html?page=2&view=list', '900');
+for (const [path, position] of [
+  ['/index.html', 900],
+  ['/', 600],
+]) {
+  test(`a legacy ${path} link migrates its own reading position when both aliases have records`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ ...page.viewportSize(), height: 650 });
+    await page.addInitScript(() => {
+      sessionStorage.setItem('acm.forum.scroll:/index.html?page=2&view=list', '900');
+      sessionStorage.setItem('acm.forum.scroll:/?page=2&view=list', '600');
+    });
+    await page.goto(`${path}?view=list&page=2`);
+    await expect(page).toHaveURL(/\/forum\.html\?view=list&page=2$/);
+    await expect(page.locator('.forum-post-card')).toHaveCount(12);
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(position);
+    expect(
+      await page.evaluate(() =>
+        sessionStorage.getItem('acm.forum.scroll:/forum.html?page=2&view=list'),
+      ),
+    ).toBe(String(position));
   });
-  await page.goto('/index.html?view=list&page=2');
-  await expect(page).toHaveURL(/\/forum\.html\?view=list&page=2$/);
-  await expect(page.locator('.forum-post-card')).toHaveCount(12);
-  await expect.poll(() => page.evaluate(() => scrollY)).toBe(900);
-  expect(
-    await page.evaluate(() => sessionStorage.getItem('acm.forum.scroll:/forum.html?page=2&view=list')),
-  ).toBe('900');
-});
+}

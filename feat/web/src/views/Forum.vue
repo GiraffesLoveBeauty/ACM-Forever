@@ -51,6 +51,15 @@ function stopScrollRestore() {
   window.document?.documentElement?.classList.remove('forum-scroll-restoring');
   pendingScrollRestore = null;
 }
+function startScrollRestore(address) {
+  stopScrollRestore();
+  if (typeof window === 'undefined') return;
+  pendingScrollRestore = { address, position: currentScrollPosition(), ready: false };
+  window.document?.documentElement?.classList.add('forum-scroll-restoring');
+  // Native scrollbar drags and every other way of scrolling the page share this event.
+  window.addEventListener('scroll', noteReadingPosition, { passive: true });
+  window.addEventListener(forumRouterScrollEvent, resetScrollBaseline);
+}
 function noteReadingPosition() {
   const restore = pendingScrollRestore;
   if (!restore) return;
@@ -87,7 +96,8 @@ function savedScrollPosition(address) {
     const current = readScrollPosition(address);
     if (current !== null) return current;
     const query = address.slice(address.indexOf('?'));
-    for (const path of ['/index.html', '/']) {
+    const paths = route.redirectedFrom?.path === '/' ? ['/', '/index.html'] : ['/index.html', '/'];
+    for (const path of paths) {
       const previous = readScrollPosition(path + query);
       if (previous === null) continue;
       saveScrollPosition(address, previous);
@@ -130,24 +140,46 @@ const directory = computed(() => [
   },
   ...categories.value,
 ]);
+async function restoreScroll(requestedAddress, version) {
+  const restore = pendingScrollRestore;
+  if (restore) {
+    restore.ready = true;
+    const position = route.hash ? null : savedScrollPosition(requestedAddress);
+    if (route.hash || position !== null) {
+      // Category cards above the feed can change its position as they load.
+      await categoriesReady;
+      await nextTick();
+      if (
+        version !== loadVersion ||
+        listAddress.value !== requestedAddress ||
+        pendingScrollRestore !== restore
+      )
+        return;
+      noteReadingPosition();
+      if (pendingScrollRestore) {
+        stopScrollRestore();
+        if (route.hash) {
+          try {
+            const target = window.document?.getElementById(decodeURIComponent(route.hash.slice(1)));
+            if (target)
+              window.scrollTo?.(0, window.scrollY + target.getBoundingClientRect().top - 110);
+          } catch {
+            // A malformed fragment does not prevent reading the listing.
+          }
+        } else if (position !== null) window.scrollTo?.(0, position);
+      }
+    }
+  }
+  stopScrollRestore();
+  renderedAddress = requestedAddress;
+}
 async function load() {
   const version = ++loadVersion;
-  stopScrollRestore();
   renderedAddress = null;
   loading.value = true;
   error.value = '';
   const requestedAddress = listAddress.value;
-  if (typeof window !== 'undefined') {
-    pendingScrollRestore = {
-      address: requestedAddress,
-      position: currentScrollPosition(),
-      ready: false,
-    };
-    window.document?.documentElement?.classList.add('forum-scroll-restoring');
-    // Native scrollbar drags and every other way of scrolling the page share this event.
-    window.addEventListener('scroll', noteReadingPosition, { passive: true });
-    window.addEventListener(forumRouterScrollEvent, resetScrollBaseline);
-  }
+  startScrollRestore(requestedAddress);
   try {
     const data = await request(
       '/forum/posts?' +
@@ -172,33 +204,7 @@ async function load() {
     loading.value = false;
     await nextTick();
     if (version !== loadVersion || listAddress.value !== requestedAddress) return;
-    if (pendingScrollRestore) {
-      pendingScrollRestore.ready = true;
-      const position = route.hash ? null : savedScrollPosition(requestedAddress);
-      if (route.hash || position !== null) {
-        // Category cards above the feed can change its position as they load.
-        await categoriesReady;
-        await nextTick();
-        if (version !== loadVersion || listAddress.value !== requestedAddress) return;
-        noteReadingPosition();
-        if (pendingScrollRestore) {
-          stopScrollRestore();
-          if (route.hash) {
-            try {
-              const target = window.document?.getElementById(
-                decodeURIComponent(route.hash.slice(1)),
-              );
-              if (target)
-                window.scrollTo?.(0, window.scrollY + target.getBoundingClientRect().top - 110);
-            } catch {
-              // A malformed fragment does not prevent reading the listing.
-            }
-          } else if (position !== null) window.scrollTo?.(0, position);
-        }
-      }
-    }
-    stopScrollRestore();
-    renderedAddress = requestedAddress;
+    await restoreScroll(requestedAddress, version);
   } catch (e) {
     if (
       e.name !== 'AbortError' &&
@@ -223,6 +229,15 @@ watch(
     load();
   },
   { immediate: true },
+);
+watch(
+  () => route.hash,
+  async (hash) => {
+    if (!hash || route.path !== '/forum.html' || error.value) return;
+    // A new anchor is a new reading intent, even after an earlier manual scroll.
+    startScrollRestore(listAddress.value);
+    if (!loading.value) await restoreScroll(listAddress.value, loadVersion);
+  },
 );
 onBeforeRouteLeave(() => rememberScroll(listAddress.value));
 onBeforeUnmount(() => {
