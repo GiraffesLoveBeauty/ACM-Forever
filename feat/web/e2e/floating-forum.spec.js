@@ -35,7 +35,17 @@ async function dragForumLink(page, link, touch, destination) {
   const session = await page.context().newCDPSession(page);
   try {
     await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [start] });
-    await session.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [end] });
+    // A single instantaneous move can leave Chromium suppressing subsequent touch clicks.
+    const steps = 6;
+    for (let step = 1; step <= steps; step++) {
+      await page.evaluate(() => new Promise(requestAnimationFrame));
+      const x = start.x + ((end.x - start.x) * step) / steps;
+      const y = start.y + ((end.y - start.y) * step) / steps;
+      await session.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x, y }],
+      });
+    }
     await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   } finally {
     await session.detach();
