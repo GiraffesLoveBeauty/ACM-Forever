@@ -238,6 +238,18 @@
   transform: rotate(-24deg);
 }
 
+@media (forced-colors: active) {
+  .stage-mark {
+    forced-color-adjust: none;
+    color: CanvasText;
+  }
+
+  .bulb-glass,
+  .balloon-body {
+    background: currentColor;
+  }
+}
+
 @keyframes stage-enter {
   from {
     opacity: 0;

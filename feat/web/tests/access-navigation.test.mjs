@@ -54,6 +54,10 @@ async function actualGuard(failingView) {
       `from '${new URL('../node_modules/vue-router/dist/vue-router.mjs', import.meta.url).href}'`,
     )
     .replace("from './lib/api.js'", `from '${apiUrl}'`)
+    .replace(
+      "from './lib/forum-state.js'",
+      `from '${new URL('../src/lib/forum-state.js', import.meta.url).href}'`,
+    )
     .replace(/\(\) => import\('\.\/views\/([^']+)'\)/g, (_match, view) =>
       view === failingView
         ? "() => Promise.reject(Error('offline page chunk'))"

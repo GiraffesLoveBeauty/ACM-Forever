@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { chromium, test, expect } from '@playwright/test';
 
 const homeURL = /\/(?:index\.html)?$/;
 const forumURL = /\/forum\.html$/;
@@ -108,6 +108,23 @@ test('home shows the illustrated sequence and leaves forum loading to the entran
   await expectLanding(page);
 });
 
+test('Tab reaches the forum entrance before the leaderboard controls', async ({ page }) => {
+  await page.goto('/leaderboard.html');
+  await expect(page.getByRole('heading', { name: '社区排行榜' })).toBeVisible();
+
+  for (let step = 0; step < 50; step++) {
+    await page.keyboard.press('Tab');
+    const reachedEntranceOrContent = await page.evaluate(() =>
+      Boolean(document.activeElement?.closest('.floating-forum-button, .leaderboard-main')),
+    );
+    if (reachedEntranceOrContent) break;
+  }
+  await expect(forumLink(page)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(forumURL);
+  await expect(page.getByRole('heading', { name: '探索版块' })).toBeFocused();
+});
+
 test('the home illustration is fully visible with reduced motion enabled', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
@@ -120,6 +137,27 @@ test('the home illustration is fully visible with reduced motion enabled', async
       elements.every((element) => element.checkVisibility({ opacityProperty: true })),
     ),
   ).toBe(true);
+});
+
+test('the home illustration keeps visible fills in forced colors', async ({ page }) => {
+  for (const colorScheme of ['light', 'dark']) {
+    await page.emulateMedia({ colorScheme, forcedColors: 'active', reducedMotion: 'reduce' });
+    await page.goto('/');
+    const { artwork } = await expectLanding(page);
+
+    for (const shape of ['.thought-cloud', '.bulb-glass', '.balloon-body']) {
+      const { fill, foreground, tile } = await artwork.locator(shape).evaluate((element) => {
+        const style = getComputedStyle(element);
+        return {
+          fill: style.backgroundColor,
+          foreground: style.color,
+          tile: getComputedStyle(element.closest('.stage-tile')).backgroundColor,
+        };
+      });
+      expect(fill, `${colorScheme} ${shape}`).toBe(foreground);
+      expect(fill, `${colorScheme} ${shape}`).not.toBe(tile);
+    }
+  }
 });
 
 test('the home illustration and forum entrance follow the selected theme', async ({ page }) => {
@@ -419,14 +457,7 @@ test('a legacy forum anchor keeps its target when delayed categories arrive', as
     .toBeLessThan(2);
 });
 
-test('scrolling while the forum feed is loading cancels the saved position restore', async ({
-  page,
-}) => {
-  const viewport = { ...page.viewportSize(), height: 400 };
-  await page.setViewportSize(viewport);
-  await page.addInitScript(() => {
-    sessionStorage.setItem('acm.forum.scroll:/forum.html?view=list', '1400');
-  });
+async function holdForumRequests(page) {
   let releaseFeed, releaseCategories;
   const feedGate = new Promise((resolve) => (releaseFeed = resolve));
   const categoriesGate = new Promise((resolve) => (releaseCategories = resolve));
@@ -437,11 +468,18 @@ test('scrolling while the forum feed is loading cancels the saved position resto
       await feedGate;
     await route.continue();
   });
+  return { releaseFeed, releaseCategories };
+}
+
+async function expectScrollWhileForumLoads(page, scroll) {
+  await page.addInitScript(() => {
+    sessionStorage.setItem('acm.forum.scroll:/forum.html?view=list', '1400');
+  });
+  const { releaseFeed, releaseCategories } = await holdForumRequests(page);
   try {
     await page.goto('/forum.html?view=list');
     await expect(page.locator('#forum-feed')).toHaveAttribute('aria-busy', 'true');
-    await page.mouse.move(viewport.width / 2, viewport.height / 2);
-    await page.mouse.wheel(0, 350);
+    await scroll();
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(100);
     const readingPosition = await page.evaluate(() => scrollY);
     releaseFeed();
@@ -455,4 +493,87 @@ test('scrolling while the forum feed is loading cancels the saved position resto
     releaseFeed();
     releaseCategories();
   }
+}
+
+test('scrolling while the forum feed is loading cancels the saved position restore', async ({
+  page,
+}) => {
+  const viewport = { ...page.viewportSize(), height: 400 };
+  await page.setViewportSize(viewport);
+  await expectScrollWhileForumLoads(page, async () => {
+    await page.mouse.move(viewport.width / 2, viewport.height / 2);
+    await page.mouse.wheel(0, 350);
+  });
+});
+
+test('dragging the native scrollbar while the forum feed loads keeps the new reading position', async ({
+  baseURL,
+}, { project }) => {
+  test.skip(project.name !== 'desktop', 'The native scrollbar is desktop-only.');
+  const launchOptions = project.use.launchOptions;
+  const browser = await chromium.launch({
+    ...launchOptions,
+    ignoreDefaultArgs: ['--hide-scrollbars'],
+    args: [...(launchOptions?.args ?? []), '--disable-features=OverlayScrollbar'],
+  });
+  try {
+    const page = await browser.newPage({ baseURL, viewport: { width: 1280, height: 400 } });
+    await expectScrollWhileForumLoads(page, async () => {
+      const { edge, gutter } = await page.evaluate(() => ({
+        edge: document.documentElement.clientWidth,
+        gutter: innerWidth - document.documentElement.clientWidth,
+      }));
+      expect(gutter).toBeGreaterThan(0);
+      const x = edge + gutter / 2;
+      await page.mouse.move(x, 75);
+      await page.mouse.down();
+      await page.mouse.move(x, 175, { steps: 6 });
+      await page.mouse.up();
+    });
+  } finally {
+    await browser.close();
+  }
+});
+
+test('horizontal wheel and moving the search caret keep the pending saved position', async ({
+  page,
+}) => {
+  const viewport = { ...page.viewportSize(), height: 900 };
+  await page.setViewportSize(viewport);
+  await page.addInitScript(() => {
+    sessionStorage.setItem('acm.forum.scroll:/forum.html?view=list', '1400');
+  });
+  const { releaseFeed, releaseCategories } = await holdForumRequests(page);
+  try {
+    await page.goto('/forum.html?view=list');
+    await expect(page.locator('#forum-feed')).toHaveAttribute('aria-busy', 'true');
+    const search = page.locator('#search-query');
+    await search.fill('forum');
+    await search.press('Home');
+    expect(await search.evaluate((element) => element.selectionStart)).toBe(0);
+    await page.mouse.move(viewport.width / 2, viewport.height / 2);
+    await page.mouse.wheel(400, 0);
+    expect(await page.evaluate(() => scrollY)).toBe(0);
+    releaseFeed();
+    await expect(page.locator('#forum-feed')).toHaveAttribute('aria-busy', 'false');
+    releaseCategories();
+    await expect.poll(() => page.evaluate(() => scrollY)).toBe(1400);
+  } finally {
+    releaseFeed();
+    releaseCategories();
+  }
+});
+
+test('a legacy deep link restores and migrates its previous reading position', async ({ page }) => {
+  await page.setViewportSize({ ...page.viewportSize(), height: 650 });
+  await page.addInitScript(() => {
+    sessionStorage.setItem('acm.forum.scroll:/index.html?page=2&view=list', '900');
+  });
+  await page.goto('/index.html?view=list&page=2');
+  await expect(page).toHaveURL(/\/forum\.html\?view=list&page=2$/);
+  await expect(page.locator('.forum-post-card')).toHaveCount(12);
+  await expect.poll(() => page.evaluate(() => scrollY)).toBe(900);
+  expect(
+    await page.evaluate(() => sessionStorage.getItem('acm.forum.scroll:/forum.html?page=2&view=list')),
+  ).toBe('900');
 });

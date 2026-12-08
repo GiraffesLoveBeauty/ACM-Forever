@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { initializeAuth, auth, safeNext, notify, pageLoadError } from './lib/api.js';
+import { forumRouterScrollEvent } from './lib/forum-state.js';
 const legacy = {
   '/member.html': 'members',
   '/problem-bank.html': 'problems',
@@ -20,6 +21,15 @@ export const sections = {
   settings: '全局设置',
   wiki: 'Wiki 知识手册',
 };
+function routeScrollPosition(to, from, saved) {
+  if (to.hash) {
+    try {
+      const el = document.getElementById(decodeURIComponent(to.hash.slice(1)));
+      if (el) return { el, top: 110 };
+    } catch {}
+  }
+  return saved || (to.path === from.path ? false : { top: 0 });
+}
 const router = createRouter({
   history: createWebHistory(),
   routes: [
@@ -163,13 +173,18 @@ const router = createRouter({
     },
   ],
   scrollBehavior(to, from, saved) {
-    if (to.hash) {
-      try {
-        const el = document.getElementById(decodeURIComponent(to.hash.slice(1)));
-        if (el) return { el, top: 110 };
-      } catch {}
+    const position = routeScrollPosition(to, from, saved);
+    if (to.path !== '/forum.html' || !position) return position;
+    // Update the forum's baseline before the browser emits the resulting scroll event.
+    if (position.el) {
+      const target = position.el.getBoundingClientRect();
+      const root = document.documentElement.getBoundingClientRect();
+      window.scrollTo(target.left - root.left, target.top - root.top - position.top);
+    } else {
+      window.scrollTo(position.left ?? window.scrollX, position.top ?? window.scrollY);
     }
-    return saved || (to.path === from.path ? false : { top: 0 });
+    window.dispatchEvent(new window.Event(forumRouterScrollEvent));
+    return false;
   },
 });
 router.beforeEach(async (to) => {

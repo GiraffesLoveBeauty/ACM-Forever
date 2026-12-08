@@ -1,12 +1,13 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router';
-import { forumState, forumQuery } from '../lib/forum-state.js';
+import { forumState, forumQuery, forumRouterScrollEvent } from '../lib/forum-state.js';
 import { useRequests, showError } from '../lib/api.js';
 import GraphArt from '../components/GraphArt.vue';
 import PostCard from '../components/PostCard.vue';
 import Pager from '../components/Pager.vue';
 const viewModeKey = 'acm.forum.view.v1';
+const scrollKeyPrefix = 'acm.forum.scroll:';
 function savedViewMode() {
   try {
     return localStorage.getItem(viewModeKey) === 'grid' ? 'grid' : 'list';
@@ -35,37 +36,74 @@ let renderedAddress = null,
   loadVersion = 0,
   categoriesReady;
 let pendingScrollRestore = null;
-const scrollInputEvents = ['wheel', 'touchmove', 'keydown'];
+function currentScrollPosition() {
+  const root = window.document?.scrollingElement;
+  const limit = root ? Math.max(0, root.scrollHeight - root.clientHeight) : null;
+  return { y: window.scrollY, limit };
+}
+function resetScrollBaseline() {
+  if (pendingScrollRestore) pendingScrollRestore.position = currentScrollPosition();
+}
 function stopScrollRestore() {
   if (!pendingScrollRestore) return;
   window.removeEventListener('scroll', noteReadingPosition);
-  for (const type of scrollInputEvents) window.removeEventListener(type, cancelScrollRestore);
+  window.removeEventListener(forumRouterScrollEvent, resetScrollBaseline);
+  window.document?.documentElement?.classList.remove('forum-scroll-restoring');
   pendingScrollRestore = null;
 }
-function cancelScrollRestore(event) {
+function noteReadingPosition() {
+  const restore = pendingScrollRestore;
+  if (!restore) return;
+  const previous = restore.position;
+  const position = currentScrollPosition();
+  restore.position = position;
+  if (position.y === previous.y) return;
+  // A shorter loading page can clamp the viewport without any reader input.
   if (
-    event?.type === 'keydown' &&
-    !['ArrowUp', 'ArrowDown', 'PageUp', 'PageDown', 'Home', 'End', ' '].includes(event.key)
+    previous.limit !== null &&
+    position.limit !== null &&
+    position.limit < previous.limit &&
+    previous.y > position.limit &&
+    Math.abs(position.y - position.limit) < 1
   )
     return;
-  if (!pendingScrollRestore) return;
-  if (pendingScrollRestore.ready) renderedAddress = pendingScrollRestore.address;
+  if (restore.ready) renderedAddress = restore.address;
   stopScrollRestore();
 }
-function noteReadingPosition() {
-  if (!pendingScrollRestore?.ready || route.hash || window.scrollY === pendingScrollRestore.startY)
-    return;
-  cancelScrollRestore();
-}
-function rememberScroll(address) {
-  noteReadingPosition();
-  // Loading and failed pages have a temporary height; keep their saved position intact.
-  if (!address || address !== renderedAddress) return;
+function saveScrollPosition(address, position) {
   try {
-    sessionStorage.setItem('acm.forum.scroll:' + address, String(window.scrollY || 0));
+    sessionStorage.setItem(scrollKeyPrefix + address, String(position));
   } catch {
     // Browsing still works when storage is disabled.
   }
+}
+function readScrollPosition(address) {
+  const value = sessionStorage.getItem(scrollKeyPrefix + address);
+  const position = Number(value);
+  return value?.trim() && Number.isFinite(position) && position >= 0 ? position : null;
+}
+function savedScrollPosition(address) {
+  try {
+    const current = readScrollPosition(address);
+    if (current !== null) return current;
+    const query = address.slice(address.indexOf('?'));
+    for (const path of ['/index.html', '/']) {
+      const previous = readScrollPosition(path + query);
+      if (previous === null) continue;
+      saveScrollPosition(address, previous);
+      return previous;
+    }
+  } catch {
+    // Browsing still works when storage is disabled.
+  }
+  return null;
+}
+function rememberScroll(address) {
+  if (typeof window === 'undefined') return;
+  if (pendingScrollRestore?.ready) noteReadingPosition();
+  // Loading and failed pages have a temporary height; keep their saved position intact.
+  if (!address || address !== renderedAddress) return;
+  saveScrollPosition(address, window.scrollY || 0);
 }
 function navigate(changes, replace = false) {
   return router[replace ? 'replace' : 'push']({
@@ -100,10 +138,15 @@ async function load() {
   error.value = '';
   const requestedAddress = listAddress.value;
   if (typeof window !== 'undefined') {
-    pendingScrollRestore = { address: requestedAddress, startY: window.scrollY, ready: false };
-    // Track user input throughout loading while the layout is still changing.
-    for (const type of scrollInputEvents)
-      window.addEventListener(type, cancelScrollRestore, { passive: true });
+    pendingScrollRestore = {
+      address: requestedAddress,
+      position: currentScrollPosition(),
+      ready: false,
+    };
+    window.document?.documentElement?.classList.add('forum-scroll-restoring');
+    // Native scrollbar drags and every other way of scrolling the page share this event.
+    window.addEventListener('scroll', noteReadingPosition, { passive: true });
+    window.addEventListener(forumRouterScrollEvent, resetScrollBaseline);
   }
   try {
     const data = await request(
@@ -123,6 +166,7 @@ async function load() {
       await navigate({ page: Math.max(1, Math.ceil(data.total / 12)) }, true);
       return;
     }
+    noteReadingPosition();
     posts.value = data.rows;
     total.value = data.total;
     loading.value = false;
@@ -130,18 +174,8 @@ async function load() {
     if (version !== loadVersion || listAddress.value !== requestedAddress) return;
     if (pendingScrollRestore) {
       pendingScrollRestore.ready = true;
-      pendingScrollRestore.startY = window.scrollY;
-      window.addEventListener('scroll', noteReadingPosition, { passive: true });
-    }
-    try {
-      const stored = route.hash
-        ? null
-        : sessionStorage.getItem('acm.forum.scroll:' + requestedAddress);
-      const position = Number(stored);
-      if (
-        pendingScrollRestore &&
-        (route.hash || (stored !== null && Number.isFinite(position) && position >= 0))
-      ) {
+      const position = route.hash ? null : savedScrollPosition(requestedAddress);
+      if (route.hash || position !== null) {
         // Category cards above the feed can change its position as they load.
         await categoriesReady;
         await nextTick();
@@ -150,14 +184,18 @@ async function load() {
         if (pendingScrollRestore) {
           stopScrollRestore();
           if (route.hash) {
-            const target = window.document?.getElementById(decodeURIComponent(route.hash.slice(1)));
-            if (target)
-              window.scrollTo?.(0, window.scrollY + target.getBoundingClientRect().top - 110);
-          } else if (stored !== null) window.scrollTo?.(0, position);
+            try {
+              const target = window.document?.getElementById(
+                decodeURIComponent(route.hash.slice(1)),
+              );
+              if (target)
+                window.scrollTo?.(0, window.scrollY + target.getBoundingClientRect().top - 110);
+            } catch {
+              // A malformed fragment does not prevent reading the listing.
+            }
+          } else if (position !== null) window.scrollTo?.(0, position);
         }
       }
-    } catch {
-      /* Browsing still works when storage is disabled. */
     }
     stopScrollRestore();
     renderedAddress = requestedAddress;
@@ -422,3 +460,9 @@ onMounted(() => {
     </aside>
   </main>
 </template>
+
+<style>
+html.forum-scroll-restoring {
+  overflow-anchor: none;
+}
+</style>

@@ -39,6 +39,7 @@ function reloadPage() {
 <template>
   <Header />
   <GitHubSidebar v-if="githubSkin" />
+  <FloatingForumButton :visible="!!route.meta.forumEntry && !pageLoadError" />
   <section v-if="pageLoadError" class="community-main" aria-label="页面加载提示">
     <section class="card" role="alert">
       <h1 ref="loadErrorHeading" tabindex="-1">页面加载失败</h1>
@@ -61,6 +62,5 @@ function reloadPage() {
       "
     />
   </RouterView>
-  <FloatingForumButton :visible="!!route.meta.forumEntry && !pageLoadError" />
   <div class="forum-toast" :class="{ visible: notification }" role="status">{{ notification }}</div>
 </template>

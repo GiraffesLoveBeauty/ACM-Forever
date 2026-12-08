@@ -1,4 +1,5 @@
 const text = (value) => (typeof value === 'string' ? value : '');
+export const forumRouterScrollEvent = 'acm:forum-router-scroll';
 export function forumState(query = {}, savedView = 'list') {
   const page = /^\d+$/.test(text(query.page)) ? Number(query.page) : 1;
   return {

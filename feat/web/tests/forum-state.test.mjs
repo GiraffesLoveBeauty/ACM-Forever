@@ -2,19 +2,25 @@ import assert from 'node:assert/strict';
 import { after, afterEach, beforeEach, test } from 'node:test';
 import { h } from 'vue';
 import { RouterView } from 'vue-router';
-import { forumState, forumQuery, forumReturn } from '../src/lib/forum-state.js';
+import {
+  forumState,
+  forumQuery,
+  forumReturn,
+  forumRouterScrollEvent,
+} from '../src/lib/forum-state.js';
 import { setAuth } from '../src/lib/api.js';
 import { cleanupCompiled, find, loadSfc, mount, settle, textOf } from './helpers/vue-harness.mjs';
 const Forum = (await import(await loadSfc('src/views/Forum.vue'))).default;
 const previousFetch = globalThis.fetch;
 const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
 const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
-let mounted, calls, fail, scrollY, scrolls, positions, holdFeed, pendingFeeds;
+let mounted, calls, fail, scrollY, scrollHeight, scrolls, positions, holdFeed, pendingFeeds;
 let holdCategories, pendingCategories;
 beforeEach(() => {
   calls = [];
   fail = false;
   scrollY = 0;
+  scrollHeight = 4000;
   scrolls = [];
   positions = new Map();
   holdFeed = false;
@@ -24,6 +30,17 @@ beforeEach(() => {
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
     value: new (class extends EventTarget {
+      innerHeight = 900;
+      document = {
+        scrollingElement: {
+          clientHeight: 900,
+          get scrollHeight() {
+            return scrollHeight;
+          },
+        },
+        getElementById: () => null,
+      };
+
       get scrollY() {
         return scrollY;
       }
@@ -95,6 +112,15 @@ const click = async (label) => {
   await button.props.onClick();
   await settle();
 };
+const scrollPage = (y) => {
+  scrollY = y;
+  window.dispatchEvent(new Event('scroll'));
+};
+const scrollFromRouter = (y) => {
+  scrollY = y;
+  window.dispatchEvent(new Event(forumRouterScrollEvent));
+  window.dispatchEvent(new Event('scroll'));
+};
 test('URL state is bounded and forum return targets cannot escape the listing', () => {
   assert.deepEqual(
     forumState({ sort: 'bad', page: 'no', q: ['private'], category: '../x', view: 'bad' }),
@@ -150,14 +176,14 @@ test('slow pagination back and forward restore each page after its cards render'
   mounted.router.back();
   await settle();
   assert.equal(positions.get('acm.forum.scroll:/forum.html?page=2&view=list'), '720');
-  scrollY = 0; // Model the short loading page clamping the router's saved scroll position.
+  scrollFromRouter(0); // The router's saved position can clamp against the short loading page.
   pendingFeeds.shift()();
   await settle();
   assert.equal(scrollY, 1800);
   assert.match(textOf(mounted.root), /分页话题/);
   mounted.router.forward();
   await settle();
-  scrollY = 0;
+  scrollFromRouter(0);
   pendingFeeds.shift()();
   await settle();
   assert.equal(scrollY, 720);
@@ -169,7 +195,7 @@ test('returning to a page saved at its top restores zero after a delayed respons
   holdFeed = true;
   mounted.router.back();
   await settle();
-  scrollY = 300;
+  scrollFromRouter(300);
   scrolls = [];
   pendingFeeds.shift()();
   await settle();
@@ -187,6 +213,19 @@ test('a saved position still restores after delayed categories when the reader s
   assert.deepEqual(scrolls, [800]);
 });
 
+test('router positioning does not cancel the forum reading position', async () => {
+  positions.set('acm.forum.scroll:/forum.html?view=list', '800');
+  holdFeed = true;
+  holdCategories = true;
+  await open('/forum.html?view=list');
+  scrollFromRouter(300);
+  pendingFeeds.shift()();
+  await settle();
+  pendingCategories.shift()();
+  await settle();
+  assert.deepEqual(scrolls, [800]);
+});
+
 test('a shared anchor takes priority over the saved position after delayed categories', async () => {
   positions.set('acm.forum.scroll:/forum.html?view=list', '800');
   holdCategories = true;
@@ -197,25 +236,77 @@ test('a shared anchor takes priority over the saved position after delayed categ
   assert.equal(mounted.router.currentRoute.value.hash, '#forum-feed');
 });
 
-for (const type of ['wheel', 'touchmove', 'keydown']) {
-  test(`${type} while the feed is loading cancels the saved position restore`, async () => {
-    const key = 'acm.forum.scroll:/forum.html?view=list';
-    positions.set(key, '800');
-    holdFeed = true;
-    holdCategories = true;
-    await open('/forum.html?view=list');
-    window.dispatchEvent(Object.assign(new Event(type), { key: 'PageDown' }));
-    scrollY = 350;
-    window.dispatchEvent(new Event('scroll'));
-    pendingFeeds.shift()();
-    await settle();
-    pendingCategories.shift()();
-    await settle();
-    assert.deepEqual(scrolls, []);
-    await mounted.router.push('/post.html?id=1');
-    assert.equal(positions.get(key), '350');
-  });
-}
+test('vertical motion without a wheel, touch, or key event cancels restoration while loading', async () => {
+  const key = 'acm.forum.scroll:/forum.html?view=list';
+  positions.set(key, '800');
+  holdFeed = true;
+  holdCategories = true;
+  await open('/forum.html?view=list');
+  scrollPage(350);
+  pendingFeeds.shift()();
+  await settle();
+  pendingCategories.shift()();
+  await settle();
+  assert.deepEqual(scrolls, []);
+  await mounted.router.push('/post.html?id=1');
+  assert.equal(positions.get(key), '350');
+});
+
+test('horizontal wheel and caret movement leave the saved position pending', async () => {
+  positions.set('acm.forum.scroll:/forum.html?view=list', '800');
+  holdFeed = true;
+  holdCategories = true;
+  await open('/forum.html?view=list');
+  window.dispatchEvent(Object.assign(new Event('wheel'), { deltaX: 400, deltaY: 0 }));
+  window.dispatchEvent(Object.assign(new Event('keydown'), { key: 'Home' }));
+  window.dispatchEvent(new Event('scroll'));
+  pendingFeeds.shift()();
+  await settle();
+  pendingCategories.shift()();
+  await settle();
+  assert.deepEqual(scrolls, [800]);
+});
+
+test('a shorter loading document can clamp scroll without cancelling restoration', async () => {
+  positions.set('acm.forum.scroll:/forum.html?page=2&view=list', '800');
+  await open('/forum.html?view=list');
+  scrollY = 1800;
+  holdFeed = true;
+  await click('下一页');
+  scrollHeight = 1000;
+  scrollPage(100);
+  scrollHeight = 4000;
+  pendingFeeds.shift()();
+  await settle();
+  assert.deepEqual(scrolls, [800]);
+});
+
+test('canonical scroll keys preserve zero and take priority over older paths', async () => {
+  positions.set('acm.forum.scroll:/forum.html?page=2&view=list', '0');
+  positions.set('acm.forum.scroll:/index.html?page=2&view=list', '800');
+  positions.set('acm.forum.scroll:/?page=2&view=list', '700');
+  await open('/forum.html?page=2&view=list');
+  assert.deepEqual(scrolls, [0]);
+});
+
+test('restoring from the old index path migrates the normalized address', async () => {
+  positions.set('acm.forum.scroll:/index.html?page=2&view=list', '800');
+  positions.set('acm.forum.scroll:/?page=2&view=list', '700');
+  await open('/forum.html?view=list&page=2');
+  assert.deepEqual(scrolls, [800]);
+  assert.equal(positions.get('acm.forum.scroll:/forum.html?page=2&view=list'), '800');
+});
+
+test('invalid positions fall through to a valid old root entry for the same filters', async () => {
+  const key = 'acm.forum.scroll:/forum.html?page=2&view=list';
+  positions.set(key, '-1');
+  positions.set('acm.forum.scroll:/index.html?page=2&view=list', ' ');
+  positions.set('acm.forum.scroll:/?page=2&view=list', '700');
+  positions.set('acm.forum.scroll:/index.html?page=3&view=list', '900');
+  await open('/forum.html?page=2&view=list');
+  assert.deepEqual(scrolls, [700]);
+  assert.equal(positions.get(key), '700');
+});
 
 test('scrolling down and back to the top cancels the pending restore', async () => {
   const key = 'acm.forum.scroll:/forum.html?view=list';
@@ -223,10 +314,8 @@ test('scrolling down and back to the top cancels the pending restore', async () 
   holdCategories = true;
   await open('/forum.html?view=list');
   assert.match(textOf(mounted.root), /分页话题/);
-  scrollY = 425;
-  window.dispatchEvent(new Event('scroll'));
-  scrollY = 0;
-  window.dispatchEvent(new Event('scroll'));
+  scrollPage(425);
+  scrollPage(0);
   pendingCategories.shift()();
   await settle();
   assert.deepEqual(scrolls, []);
