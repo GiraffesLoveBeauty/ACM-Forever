@@ -15,7 +15,8 @@ const originalLocation = globalThis.location;
 let mounted, serverUser, calls, holdFeed, logoutStatus, feedStatus;
 const pendingFeeds = [];
 const routes = [
-  { path: '/index.html', component: Forum, meta: { public: true } },
+  { path: '/index.html', component: { render: () => null }, meta: { public: true } },
+  { path: '/forum.html', component: Forum, meta: { public: true } },
   { path: '/login.html', component: { render: () => null }, meta: { public: true } },
   { path: '/home.html', component: { render: () => null } },
   { path: '/post.html', component: { render: () => null }, meta: { public: true } },
@@ -23,6 +24,7 @@ const routes = [
   { path: '/compose.html', component: { render: () => null } },
   { path: '/admin.html', component: { render: () => null } },
 ];
+const mountForum = () => mount(App, routes, '/forum.html');
 function signedIn(qq = '10000001') {
   serverUser = qq;
   setAuth({ authenticated: true, qq_id: qq, role: 'member', csrf_token: 'test-only' }, true);
@@ -43,7 +45,7 @@ beforeEach(() => {
     removeEventListener() {},
     documentElement: { style: { setProperty() {} } },
   };
-  globalThis.location = { pathname: '/index.html', search: '', assign() {} };
+  globalThis.location = { pathname: '/forum.html', search: '', assign() {} };
   signedIn();
   globalThis.fetch = async (url, options = {}) => {
     const viewer = serverUser;
@@ -98,8 +100,8 @@ function feedCalls() {
   return calls.filter((c) => c.url.includes('/forum/posts?') && c.url.includes('sort=latest'));
 }
 
-test('logout on the current forum route reloads anonymous like and bookmark states', async () => {
-  mounted = await mount(App, routes);
+test('logout returns home and reopening the forum shows anonymous reaction states', async () => {
+  mounted = await mountForum();
   assert.ok(active(actions()[0]));
   assert.ok(active(actions()[1]));
   const logout = find(mounted.root, (n) => n.type === 'button' && textOf(n) === '退出')[0];
@@ -107,13 +109,17 @@ test('logout on the current forum route reloads anonymous like and bookmark stat
   await settle();
   assert.equal(auth.authenticated, false);
   assert.equal(mounted.router.currentRoute.value.path, '/index.html');
+  assert.equal(cards().length, 0);
+  assert.equal(feedCalls().length, 1);
+  await mounted.router.push('/forum.html');
+  await settle();
   assert.equal(feedCalls().length, 2);
   assert.equal(active(actions()[0]), false);
   assert.equal(active(actions()[1]), false);
 });
 
 test('switching accounts on the same route renders the next account states', async () => {
-  mounted = await mount(App, routes);
+  mounted = await mountForum();
   signedIn('10000002');
   await settle();
   assert.equal(feedCalls().length, 2);
@@ -122,13 +128,15 @@ test('switching accounts on the same route renders the next account states', asy
 });
 
 test('failed logout preserves the current session and viewer states', async () => {
-  mounted = await mount(App, routes);
+  mounted = await mountForum();
   logoutStatus = 500;
   const logout = find(mounted.root, (n) => n.type === 'button' && textOf(n) === '退出')[0];
   await logout.props.onClick();
   await settle();
   assert.equal(auth.authenticated, true);
   assert.equal(feedCalls().length, 1);
+  await mounted.router.push('/forum.html');
+  await settle();
   assert.ok(active(actions()[0]));
   assert.ok(active(actions()[1]));
 });
@@ -145,7 +153,7 @@ test('cancelling the leave guard prevents the logout request', async () => {
 });
 
 test('a 401 expires the current view and removes its personalized cards', async () => {
-  mounted = await mount(App, routes);
+  mounted = await mountForum();
   feedStatus = 401;
   await assert.rejects(api('/forum/posts?sort=latest'), { status: 401 });
   await settle();
@@ -155,7 +163,7 @@ test('a 401 expires the current view and removes its personalized cards', async 
 
 test('a late authenticated feed cannot replace the anonymous feed after logout', async () => {
   holdFeed = true;
-  mounted = await mount(App, routes);
+  mounted = await mountForum();
   assert.equal(cards().length, 0);
   holdFeed = false;
   await logoutSession();
@@ -168,7 +176,7 @@ test('a late authenticated feed cannot replace the anonymous feed after logout',
 });
 
 test('failed anonymous reload shows an empty error instead of the previous account cards', async () => {
-  mounted = await mount(App, routes);
+  mounted = await mountForum();
   feedStatus = 500;
   await logoutSession();
   await settle();
@@ -200,9 +208,9 @@ test('a protected page is removed without remounting it under anonymous credenti
 });
 
 test('ordinary duplicate navigation preserves the mounted forum and avoids extra requests', async () => {
-  mounted = await mount(App, routes);
+  mounted = await mountForum();
   const oldCard = cards()[0];
-  await mounted.router.push('/index.html');
+  await mounted.router.push('/forum.html');
   await settle();
   assert.equal(feedCalls().length, 1);
   assert.equal(cards()[0], oldCard);

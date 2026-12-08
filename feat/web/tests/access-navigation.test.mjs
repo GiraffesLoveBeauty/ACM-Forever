@@ -54,6 +54,10 @@ async function actualGuard(failingView) {
       `from '${new URL('../node_modules/vue-router/dist/vue-router.mjs', import.meta.url).href}'`,
     )
     .replace("from './lib/api.js'", `from '${apiUrl}'`)
+    .replace(
+      "from './lib/forum-state.js'",
+      `from '${new URL('../src/lib/forum-state.js', import.meta.url).href}'`,
+    )
     .replace(/\(\) => import\('\.\/views\/([^']+)'\)/g, (_match, view) =>
       view === failingView
         ? "() => Promise.reject(Error('offline page chunk'))"
@@ -98,7 +102,12 @@ test('return targets preserve query and anchors but reject authentication loops 
   );
 });
 
-for (const target of ['/index.html', '/login.html?next=/compose.html', '/post.html?id=9#comments']) {
+for (const target of [
+  '/index.html',
+  '/forum.html?view=grid',
+  '/login.html?next=/compose.html',
+  '/post.html?id=9#comments',
+]) {
   test(`${target} opens before a slow authentication request finishes`, async () => {
     heldAuth({ authenticated: false });
     await actualGuard();
@@ -113,6 +122,65 @@ for (const target of ['/index.html', '/login.html?next=/compose.html', '/post.ht
     await navigation;
   });
 }
+
+test('legacy forum links redirect to the forum with their query and anchor intact', async () => {
+  heldAuth({ authenticated: false });
+  await actualGuard();
+  await router.push('/');
+  for (const path of ['/', '/index.html']) {
+    for (const [key, value] of Object.entries({
+      sort: 'hot',
+      category: 'help',
+      q: '图论',
+      page: '2',
+      view: 'grid',
+    })) {
+      await router.push(`${path}?${key}=${encodeURIComponent(value)}&source=shared#custom-anchor`);
+      const route = router.currentRoute.value;
+      assert.equal(route.path, '/forum.html');
+      assert.deepEqual(route.query, { [key]: value, source: 'shared' });
+      assert.equal(route.hash, '#custom-anchor');
+    }
+  }
+  await router.push('/index.html#forum-feed');
+  assert.equal(router.currentRoute.value.fullPath, '/forum.html#forum-feed');
+});
+
+test('home links without a legacy forum filter or anchor still show the landing page', async () => {
+  await actualGuard();
+  for (const target of ['/', '/?source=shared#home', '/index.html']) {
+    await router.push(target);
+    assert.equal(router.currentRoute.value.name, 'landing');
+    assert.equal(router.currentRoute.value.fullPath, target);
+  }
+});
+
+test('opening a legacy forum link preserves the back entry', async () => {
+  await actualGuard();
+  await router.push('/wiki.html');
+  const historyLength = history.length;
+  await router.push('/index.html?page=2');
+  assert.equal(router.currentRoute.value.fullPath, '/forum.html?page=2');
+  assert.equal(history.length, historyLength + 1);
+  assert.equal(history.state.back, '/wiki.html');
+});
+
+test('browser back replaces an old forum address without losing the forward entry', async () => {
+  await actualGuard();
+  await router.push('/');
+  router.options.history.push('/index.html?page=2');
+  await router.push('/wiki.html');
+  const navigated = new Promise((resolve) => {
+    const unlisten = router.afterEach(() => {
+      unlisten();
+      resolve();
+    });
+  });
+  history.back();
+  await navigated;
+  assert.equal(router.currentRoute.value.fullPath, '/forum.html?page=2');
+  assert.equal(history.state.forward, '/wiki.html');
+});
 
 test('a background login check returns signed-in users to the requested page', async () => {
   heldAuth({ authenticated: true, role: 'member', qq_id: '12345678' });
@@ -270,7 +338,7 @@ test('a failed page import exposes the intended destination and successful navig
 });
 
 test('the first page import can fail without leaving recovery state empty', async () => {
-  const session = await actualGuard('Forum.vue');
+  const session = await actualGuard('Landing.vue');
   await assert.rejects(router.push('/index.html'), /offline page chunk/);
   assert.equal(session.pageLoadError.value.target, '/index.html');
 });

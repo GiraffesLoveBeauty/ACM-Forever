@@ -268,6 +268,10 @@ test('actual site guard preserves training editor and progress query parameters'
     )
     .replace("from './lib/api.js'", "from '" + url + "'")
     .replace(
+      "from './lib/forum-state.js'",
+      `from '${new URL('../src/lib/forum-state.js', import.meta.url).href}'`,
+    )
+    .replace(
       /\(\) => import\('\.\/views\/[^']+'\)/g,
       '() => Promise.resolve({default:{render(){return null}}})',
     );

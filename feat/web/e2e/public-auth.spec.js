@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 for (const authFirst of [false, true]) {
   for (const [target, endpoint, content] of [
-    ['/index.html', '/api/forum/posts', '.forum-post-card'],
+    ['/forum.html', '/api/forum/posts', '.forum-post-card'],
     ['/post.html?id=1', '/api/forum/posts/1', '.forum-article-header h1'],
     ['/leaderboard.html', '/api/community/leaderboard', '.leaderboard-main table tbody tr'],
   ]) {
@@ -69,7 +69,7 @@ for (const authFirst of [false, true]) {
         await expect.poll(() => requests.length).toBe(2);
         releaseData();
         await expectPublicContent(requests[1]);
-        if (target === '/index.html')
+        if (target === '/forum.html')
           await expect(page.locator('#forum-feed')).not.toHaveAttribute('aria-busy', 'true');
         expect(errors).toEqual([]);
       } finally {

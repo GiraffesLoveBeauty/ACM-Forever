@@ -36,7 +36,10 @@ async function mount() {
   document.body.append(host);
   router = createRouter({
     history: createMemoryHistory(),
-    routes: [{ path: '/:pathMatch(.*)*', component: { render: () => null } }],
+    routes: [
+      { path: '/', alias: '/index.html', name: 'landing', component: { render: () => null } },
+      { path: '/:pathMatch(.*)*', component: { render: () => null } },
+    ],
   });
   await router.push('/wiki.html');
   await router.isReady();
@@ -109,6 +112,20 @@ test('collapse leaves accessible navigation and preserves width independently of
   toggle().click();
   await nextTick();
   assert.equal(layout(), '256px');
+});
+
+test('the collapsed home link is active on both home entry URLs', async () => {
+  localStorage.setItem(storageKey, JSON.stringify({ width: 256, collapsed: true }));
+  await mount();
+  const home = q('a[aria-label="首页"]');
+  assert.equal(home.getAttribute('href'), '/index.html');
+  for (const path of ['/', '/index.html']) {
+    await router.push('/forum.html');
+    assert.equal(home.getAttribute('aria-current'), null);
+    await router.push(path);
+    assert.equal(router.currentRoute.value.path, path);
+    assert.equal(home.getAttribute('aria-current'), 'page');
+  }
 });
 
 test('pointer resize captures the handle and persists the new width across remounts', async () => {

@@ -14,7 +14,7 @@ import {
 } from './performance-metrics.mjs';
 
 export const defaultScenarios = [
-  { path: '/index.html', ready: '.forum-post-card, .forum-empty' },
+  { path: '/forum.html', ready: '.forum-post-card, .forum-empty' },
   {
     path: '/wiki.html',
     ready: '.wiki-hero, .wiki-page-heading, .wiki-reader-layout, .wiki-empty',

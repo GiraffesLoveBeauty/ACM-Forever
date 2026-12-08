@@ -1,12 +1,13 @@
 <script setup>
-import { ref, computed, onMounted, watch, nextTick } from 'vue';
+import { ref, computed, onMounted, onBeforeUnmount, watch, nextTick } from 'vue';
 import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router';
-import { forumState, forumQuery } from '../lib/forum-state.js';
+import { forumState, forumQuery, forumRouterScrollEvent } from '../lib/forum-state.js';
 import { useRequests, showError } from '../lib/api.js';
 import GraphArt from '../components/GraphArt.vue';
 import PostCard from '../components/PostCard.vue';
 import Pager from '../components/Pager.vue';
 const viewModeKey = 'acm.forum.view.v1';
+const scrollKeyPrefix = 'acm.forum.scroll:';
 function savedViewMode() {
   try {
     return localStorage.getItem(viewModeKey) === 'grid' ? 'grid' : 'list';
@@ -32,20 +33,93 @@ const listAddress = computed(
   () => route.path + '?' + new URLSearchParams(forumQuery(filters.value)),
 );
 let renderedAddress = null,
-  loadVersion = 0;
-function rememberScroll(address) {
-  // Loading and failed pages have a temporary height; keep their saved position intact.
-  if (!address || address !== renderedAddress) return;
+  loadVersion = 0,
+  categoriesReady;
+let pendingScrollRestore = null;
+function currentScrollPosition() {
+  const root = window.document?.scrollingElement;
+  const limit = root ? Math.max(0, root.scrollHeight - root.clientHeight) : null;
+  return { y: window.scrollY, limit };
+}
+function resetScrollBaseline() {
+  if (pendingScrollRestore) pendingScrollRestore.position = currentScrollPosition();
+}
+function stopScrollRestore() {
+  if (!pendingScrollRestore) return;
+  window.removeEventListener('scroll', noteReadingPosition);
+  window.removeEventListener(forumRouterScrollEvent, resetScrollBaseline);
+  window.document?.documentElement?.classList.remove('forum-scroll-restoring');
+  pendingScrollRestore = null;
+}
+function startScrollRestore(address) {
+  stopScrollRestore();
+  if (typeof window === 'undefined') return;
+  pendingScrollRestore = { address, position: currentScrollPosition(), ready: false };
+  window.document?.documentElement?.classList.add('forum-scroll-restoring');
+  // Native scrollbar drags and every other way of scrolling the page share this event.
+  window.addEventListener('scroll', noteReadingPosition, { passive: true });
+  window.addEventListener(forumRouterScrollEvent, resetScrollBaseline);
+}
+function noteReadingPosition() {
+  const restore = pendingScrollRestore;
+  if (!restore) return;
+  const previous = restore.position;
+  const position = currentScrollPosition();
+  restore.position = position;
+  if (position.y === previous.y) return;
+  // A shorter loading page can clamp the viewport without any reader input.
+  if (
+    previous.limit !== null &&
+    position.limit !== null &&
+    position.limit < previous.limit &&
+    previous.y > position.limit &&
+    Math.abs(position.y - position.limit) < 1
+  )
+    return;
+  if (restore.ready) renderedAddress = restore.address;
+  stopScrollRestore();
+}
+function saveScrollPosition(address, position) {
   try {
-    sessionStorage.setItem('acm.forum.scroll:' + address, String(window.scrollY || 0));
+    sessionStorage.setItem(scrollKeyPrefix + address, String(position));
   } catch {
     // Browsing still works when storage is disabled.
   }
+}
+function readScrollPosition(address) {
+  const value = sessionStorage.getItem(scrollKeyPrefix + address);
+  const position = Number(value);
+  return value?.trim() && Number.isFinite(position) && position >= 0 ? position : null;
+}
+function savedScrollPosition(address) {
+  try {
+    const current = readScrollPosition(address);
+    if (current !== null) return current;
+    const query = address.slice(address.indexOf('?'));
+    const paths = route.redirectedFrom?.path === '/' ? ['/', '/index.html'] : ['/index.html', '/'];
+    for (const path of paths) {
+      const previous = readScrollPosition(path + query);
+      if (previous === null) continue;
+      saveScrollPosition(address, previous);
+      return previous;
+    }
+  } catch {
+    // Browsing still works when storage is disabled.
+  }
+  return null;
+}
+function rememberScroll(address) {
+  if (typeof window === 'undefined') return;
+  if (pendingScrollRestore?.ready) noteReadingPosition();
+  // Loading and failed pages have a temporary height; keep their saved position intact.
+  if (!address || address !== renderedAddress) return;
+  saveScrollPosition(address, window.scrollY || 0);
 }
 function navigate(changes, replace = false) {
   return router[replace ? 'replace' : 'push']({
     path: route.path,
     query: forumQuery({ ...filters.value, ...changes }),
+    hash: replace ? route.hash : '',
   });
 }
 function changeViewMode(mode) {
@@ -66,12 +140,46 @@ const directory = computed(() => [
   },
   ...categories.value,
 ]);
+async function restoreScroll(requestedAddress, version) {
+  const restore = pendingScrollRestore;
+  if (restore) {
+    restore.ready = true;
+    const position = route.hash ? null : savedScrollPosition(requestedAddress);
+    if (route.hash || position !== null) {
+      // Category cards above the feed can change its position as they load.
+      await categoriesReady;
+      await nextTick();
+      if (
+        version !== loadVersion ||
+        listAddress.value !== requestedAddress ||
+        pendingScrollRestore !== restore
+      )
+        return;
+      noteReadingPosition();
+      if (pendingScrollRestore) {
+        stopScrollRestore();
+        if (route.hash) {
+          try {
+            const target = window.document?.getElementById(decodeURIComponent(route.hash.slice(1)));
+            if (target)
+              window.scrollTo?.(0, window.scrollY + target.getBoundingClientRect().top - 110);
+          } catch {
+            // A malformed fragment does not prevent reading the listing.
+          }
+        } else if (position !== null) window.scrollTo?.(0, position);
+      }
+    }
+  }
+  stopScrollRestore();
+  renderedAddress = requestedAddress;
+}
 async function load() {
   const version = ++loadVersion;
   renderedAddress = null;
   loading.value = true;
   error.value = '';
   const requestedAddress = listAddress.value;
+  startScrollRestore(requestedAddress);
   try {
     const data = await request(
       '/forum/posts?' +
@@ -90,31 +198,20 @@ async function load() {
       await navigate({ page: Math.max(1, Math.ceil(data.total / 12)) }, true);
       return;
     }
+    noteReadingPosition();
     posts.value = data.rows;
     total.value = data.total;
     loading.value = false;
     await nextTick();
     if (version !== loadVersion || listAddress.value !== requestedAddress) return;
-    try {
-      const stored = sessionStorage.getItem('acm.forum.scroll:' + requestedAddress);
-      const position = Number(stored);
-      if (
-        stored !== null &&
-        Number.isFinite(position) &&
-        position >= 0 &&
-        listAddress.value === requestedAddress
-      )
-        window.scrollTo?.(0, position);
-    } catch {
-      /* Browsing still works when storage is disabled. */
-    }
-    renderedAddress = requestedAddress;
+    await restoreScroll(requestedAddress, version);
   } catch (e) {
     if (
       e.name !== 'AbortError' &&
       version === loadVersion &&
       listAddress.value === requestedAddress
     ) {
+      stopScrollRestore();
       error.value = e.message;
       loading.value = false;
     }
@@ -133,20 +230,33 @@ watch(
   },
   { immediate: true },
 );
+watch(
+  () => route.hash,
+  async (hash) => {
+    if (!hash || route.path !== '/forum.html' || error.value) return;
+    // A new anchor is a new reading intent, even after an earlier manual scroll.
+    startScrollRestore(listAddress.value);
+    if (!loading.value) await restoreScroll(listAddress.value, loadVersion);
+  },
+);
 onBeforeRouteLeave(() => rememberScroll(listAddress.value));
-onMounted(async () => {
-  await Promise.allSettled([
-    request('/forum/categories')
-      .then((data) => {
-        categories.value = data;
-      })
-      .catch(showError),
-    request('/forum/posts?sort=hot&page_size=4')
-      .then((data) => {
-        hot.value = data.rows;
-      })
-      .catch(showError),
-  ]);
+onBeforeUnmount(() => {
+  loadVersion++;
+  stopScrollRestore();
+});
+onMounted(() => {
+  categoriesReady = request('/forum/categories')
+    .catch(showError)
+    .then((data) => {
+      // Sample before inserting cards, which may shift the browser's scroll anchor.
+      noteReadingPosition();
+      if (data) categories.value = data;
+    });
+  request('/forum/posts?sort=hot&page_size=4')
+    .then((data) => {
+      hot.value = data.rows;
+    })
+    .catch(showError);
 });
 </script>
 <template>
@@ -181,7 +291,7 @@ onMounted(async () => {
       </div>
       <section class="forum-directory" aria-labelledby="directory-title">
         <div class="forum-directory-heading">
-          <h2 id="directory-title">探索版块</h2>
+          <h2 id="directory-title" tabindex="-1">探索版块</h2>
           <span class="muted"
             >{{ categories.length }} 个版块 · {{ directory[0].post_count }} 个话题</span
           >
@@ -365,3 +475,9 @@ onMounted(async () => {
     </aside>
   </main>
 </template>
+
+<style>
+html.forum-scroll-restoring {
+  overflow-anchor: none;
+}
+</style>

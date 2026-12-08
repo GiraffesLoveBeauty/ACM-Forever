@@ -3,6 +3,7 @@ import { ref, provide, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
 import Header from './components/Header.vue';
 import GitHubSidebar from './components/GitHubSidebar.vue';
+import FloatingForumButton from './components/FloatingForumButton.vue';
 import { auth, notification, pageLoadError } from './lib/api.js';
 const route = useRoute();
 /* GitHub 皮肤下才渲染左侧导航（皮肤由 main.js 在挂载前加在 body 上） */
@@ -38,6 +39,7 @@ function reloadPage() {
 <template>
   <Header />
   <GitHubSidebar v-if="githubSkin" />
+  <FloatingForumButton :visible="!!route.meta.forumEntry && !pageLoadError" />
   <section v-if="pageLoadError" class="community-main" aria-label="页面加载提示">
     <section class="card" role="alert">
       <h1 ref="loadErrorHeading" tabindex="-1">页面加载失败</h1>
@@ -60,5 +62,5 @@ function reloadPage() {
       "
     />
   </RouterView>
-    <div class="forum-toast" :class="{ visible: notification }" role="status">{{ notification }}</div>
+  <div class="forum-toast" :class="{ visible: notification }" role="status">{{ notification }}</div>
 </template>
