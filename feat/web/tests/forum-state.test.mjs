@@ -10,6 +10,7 @@ const previousFetch = globalThis.fetch;
 const previousWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
 const previousStorage = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
 let mounted, calls, fail, scrollY, scrolls, positions, holdFeed, pendingFeeds;
+let holdCategories, pendingCategories;
 beforeEach(() => {
   calls = [];
   fail = false;
@@ -18,17 +19,19 @@ beforeEach(() => {
   positions = new Map();
   holdFeed = false;
   pendingFeeds = [];
+  holdCategories = false;
+  pendingCategories = [];
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
-    value: {
+    value: new (class extends EventTarget {
       get scrollY() {
         return scrollY;
-      },
+      }
       scrollTo(_x, y) {
         scrollY = y;
         scrolls.push(y);
-      },
-    },
+      }
+    })(),
   });
   Object.defineProperty(globalThis, 'sessionStorage', {
     configurable: true,
@@ -55,12 +58,15 @@ beforeEach(() => {
     });
     if (holdFeed && url.includes('page_size=12'))
       return new Promise((resolve) => pendingFeeds.push(() => resolve(result)));
+    if (holdCategories && url === '/api/forum/categories')
+      return new Promise((resolve) => pendingCategories.push(() => resolve(result)));
     return result;
   };
 });
 afterEach(async () => {
   mounted?.unmount();
   pendingFeeds.forEach((resolve) => resolve());
+  pendingCategories.forEach((resolve) => resolve());
   await settle();
   mounted = null;
   globalThis.fetch = previousFetch;
@@ -168,6 +174,48 @@ test('returning to a page saved at its top restores zero after a delayed respons
   pendingFeeds.shift()();
   await settle();
   assert.deepEqual(scrolls, [0]);
+});
+
+test('a saved position still restores after delayed categories when the reader stays put', async () => {
+  positions.set('acm.forum.scroll:/forum.html?view=list', '800');
+  holdCategories = true;
+  await open('/forum.html?view=list');
+  assert.match(textOf(mounted.root), /分页话题/);
+  assert.deepEqual(scrolls, []);
+  pendingCategories.shift()();
+  await settle();
+  assert.deepEqual(scrolls, [800]);
+});
+
+test('scrolling down and back to the top cancels the pending restore', async () => {
+  const key = 'acm.forum.scroll:/forum.html?view=list';
+  positions.set(key, '800');
+  holdCategories = true;
+  await open('/forum.html?view=list');
+  assert.match(textOf(mounted.root), /分页话题/);
+  scrollY = 425;
+  window.dispatchEvent(new Event('scroll'));
+  scrollY = 0;
+  window.dispatchEvent(new Event('scroll'));
+  pendingCategories.shift()();
+  await settle();
+  assert.deepEqual(scrolls, []);
+  await mounted.router.push('/post.html?id=1');
+  assert.equal(positions.get(key), '0');
+});
+
+test('leaving after manual scrolling saves the new position even while categories are pending', async () => {
+  const key = 'acm.forum.scroll:/forum.html?view=list';
+  positions.set(key, '800');
+  holdCategories = true;
+  await open('/forum.html?view=list');
+  assert.match(textOf(mounted.root), /分页话题/);
+  scrollY = 425;
+  await mounted.router.push('/post.html?id=1');
+  assert.equal(positions.get(key), '425');
+  pendingCategories.shift()();
+  await settle();
+  assert.deepEqual(scrolls, []);
 });
 
 test('rapid back and forward while loading preserves both saved reading positions', async () => {

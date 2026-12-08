@@ -34,7 +34,19 @@ const listAddress = computed(
 let renderedAddress = null,
   loadVersion = 0,
   categoriesReady;
+let pendingScrollRestore = null;
+function stopScrollRestore() {
+  if (!pendingScrollRestore) return;
+  window.removeEventListener('scroll', noteReadingPosition);
+  pendingScrollRestore = null;
+}
+function noteReadingPosition() {
+  if (!pendingScrollRestore || window.scrollY === pendingScrollRestore.startY) return;
+  renderedAddress = pendingScrollRestore.address;
+  stopScrollRestore();
+}
 function rememberScroll(address) {
+  noteReadingPosition();
   // Loading and failed pages have a temporary height; keep their saved position intact.
   if (!address || address !== renderedAddress) return;
   try {
@@ -69,6 +81,7 @@ const directory = computed(() => [
 ]);
 async function load() {
   const version = ++loadVersion;
+  stopScrollRestore();
   renderedAddress = null;
   loading.value = true;
   error.value = '';
@@ -101,10 +114,15 @@ async function load() {
       const position = Number(stored);
       if (stored !== null && Number.isFinite(position) && position >= 0) {
         // Category cards above the feed can change its position as they load.
+        pendingScrollRestore = { address: requestedAddress, startY: window.scrollY };
+        window.addEventListener('scroll', noteReadingPosition, { passive: true });
         await categoriesReady;
         await nextTick();
         if (version !== loadVersion || listAddress.value !== requestedAddress) return;
-        window.scrollTo?.(0, position);
+        if (pendingScrollRestore) {
+          stopScrollRestore();
+          window.scrollTo?.(0, position);
+        }
       }
     } catch {
       /* Browsing still works when storage is disabled. */
@@ -135,13 +153,18 @@ watch(
   { immediate: true },
 );
 onBeforeRouteLeave(() => rememberScroll(listAddress.value));
-onBeforeUnmount(() => loadVersion++);
+onBeforeUnmount(() => {
+  loadVersion++;
+  stopScrollRestore();
+});
 onMounted(() => {
   categoriesReady = request('/forum/categories')
+    .catch(showError)
     .then((data) => {
-      categories.value = data;
-    })
-    .catch(showError);
+      // Sample before inserting cards, which may shift the browser's scroll anchor.
+      noteReadingPosition();
+      if (data) categories.value = data;
+    });
   request('/forum/posts?sort=hot&page_size=4')
     .then((data) => {
       hot.value = data.rows;
@@ -181,7 +204,7 @@ onMounted(() => {
       </div>
       <section class="forum-directory" aria-labelledby="directory-title">
         <div class="forum-directory-heading">
-          <h2 id="directory-title">探索版块</h2>
+          <h2 id="directory-title" tabindex="-1">探索版块</h2>
           <span class="muted"
             >{{ categories.length }} 个版块 · {{ directory[0].post_count }} 个话题</span
           >

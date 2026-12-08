@@ -1,12 +1,14 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 
 const props = defineProps({ visible: Boolean });
 const router = useRouter();
 const track = ref();
-const button = ref();
+const link = ref();
 const dragging = ref(false);
+const navigationHeight = ref(0);
+const forumPath = '/forum.html';
 const storageKey = 'acm.forum.ball-position.v1';
 const dragThreshold = 6;
 const clamp = (value) => Math.min(1, Math.max(0, value));
@@ -24,16 +26,20 @@ function readPosition() {
 }
 
 const position = ref(readPosition());
-const buttonStyle = computed(() => ({
+const linkStyle = computed(() => ({
   left: `${position.value.x * 100}%`,
   top: `${position.value.y * 100}%`,
 }));
 
 let gesture = null;
+let suppressPointerClick = false;
+let navigationObserver;
 
 function startDrag(event) {
   if (!event.isPrimary || event.button !== 0 || gesture) return;
-  const bounds = button.value.getBoundingClientRect();
+  suppressPointerClick = false;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  const bounds = link.value.getBoundingClientRect();
   gesture = {
     pointerId: event.pointerId,
     startX: event.clientX,
@@ -42,7 +48,7 @@ function startDrag(event) {
     offsetY: event.clientY - bounds.top,
     position: position.value,
   };
-  button.value.setPointerCapture(event.pointerId);
+  link.value.setPointerCapture(event.pointerId);
 }
 
 function moveDrag(event) {
@@ -62,17 +68,14 @@ function moveDrag(event) {
 function finishDrag(event) {
   if (event.pointerId !== gesture?.pointerId) return;
   moveDrag(event);
-  const wasDragging = dragging.value;
+  suppressPointerClick = dragging.value;
   gesture = null;
   dragging.value = false;
-  if (wasDragging) {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(position.value));
-    } catch {
-      // The in-memory position also survives navigation between visible pages.
-    }
-  } else {
-    openForum();
+  if (!suppressPointerClick) return;
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(position.value));
+  } catch {
+    // The in-memory position also survives navigation between visible pages.
   }
 }
 
@@ -82,18 +85,39 @@ function cancelDrag(event) {
   gesture = null;
   dragging.value = false;
   position.value = startPosition;
-  if (button.value.hasPointerCapture(pointerId)) button.value.releasePointerCapture(pointerId);
+  if (link.value.hasPointerCapture(pointerId)) link.value.releasePointerCapture(pointerId);
 }
 
-function openForum() {
-  // The router's error handler displays failed page loads in the app shell.
-  router.push('/forum.html').catch(() => {});
+async function activateFromClick(event, navigate) {
+  if (event.detail > 0 && suppressPointerClick) {
+    suppressPointerClick = false;
+    event.preventDefault();
+    return;
+  }
+  const failure = await navigate(event);
+  if (event.detail !== 0 || failure || router.currentRoute.value.path !== forumPath) return;
+  await nextTick();
+  link.value?.ownerDocument.getElementById('directory-title')?.focus({ preventScroll: true });
 }
 
-function activateFromClick(event) {
-  // Pointer gestures are handled on release. A keyboard activation also fires click.
-  if (event.detail === 0) openForum();
-}
+onMounted(() => {
+  const navigation = track.value.parentElement?.querySelectorAll(
+    ':scope > .forum-header, :scope > .gh-sidebar',
+  );
+  if (!navigation) return;
+  function measureNavigation() {
+    navigationHeight.value = Array.from(navigation).reduce(
+      (height, element) => height + element.getBoundingClientRect().height,
+      0,
+    );
+  }
+  measureNavigation();
+  if (typeof ResizeObserver !== 'undefined') {
+    navigationObserver = new ResizeObserver(measureNavigation);
+    navigation.forEach((element) => navigationObserver.observe(element, { box: 'border-box' }));
+  }
+});
+onBeforeUnmount(() => navigationObserver?.disconnect());
 
 watch(
   () => props.visible,
@@ -104,38 +128,56 @@ watch(
 </script>
 
 <template>
-  <div v-show="visible" ref="track" class="floating-forum-track">
-    <button
-      ref="button"
-      type="button"
-      class="floating-forum-button"
-      :class="{ 'is-dragging': dragging }"
-      :style="buttonStyle"
-      aria-label="进入论坛"
-      title="进入论坛"
-      @pointerdown="startDrag"
-      @pointermove="moveDrag"
-      @pointerup="finishDrag"
-      @pointercancel="cancelDrag"
-      @lostpointercapture="cancelDrag"
-      @click="activateFromClick"
-    >
-      <span class="floating-forum-label" aria-hidden="true">论</span>
-    </button>
+  <div
+    v-show="visible"
+    ref="track"
+    class="floating-forum-track"
+    :style="{ '--forum-navigation-height': navigationHeight + 'px' }"
+  >
+    <RouterLink v-slot="{ href, navigate }" :to="forumPath" custom>
+      <a
+        ref="link"
+        :href="href"
+        class="floating-forum-button"
+        :class="{ 'is-dragging': dragging }"
+        :style="linkStyle"
+        draggable="false"
+        aria-label="进入论坛"
+        title="进入论坛"
+        @pointerdown="startDrag"
+        @pointermove="moveDrag"
+        @pointerup="finishDrag"
+        @pointercancel="cancelDrag"
+        @lostpointercapture="cancelDrag"
+        @click="activateFromClick($event, navigate)"
+      >
+        <span class="floating-forum-label" aria-hidden="true">论</span>
+      </a>
+    </RouterLink>
   </div>
 </template>
 
 <style scoped>
 .floating-forum-track {
   --button-size: 48px;
+  --track-top: max(min(80px, 35dvh), env(safe-area-inset-top));
+  --track-bottom: calc(16px + env(safe-area-inset-bottom) + var(--button-size));
   position: fixed;
   z-index: 32;
   /* The track marks the available positions for the button's top-left corner. */
-  inset: max(min(80px, 35dvh), env(safe-area-inset-top))
-    calc(16px + env(safe-area-inset-right) + var(--button-size))
-    calc(16px + env(safe-area-inset-bottom) + var(--button-size))
-    calc(16px + env(safe-area-inset-left));
+  inset: var(--track-top) calc(16px + env(safe-area-inset-right) + var(--button-size))
+    var(--track-bottom) calc(16px + env(safe-area-inset-left));
   pointer-events: none;
+}
+
+@media (max-width: 900px) {
+  .floating-forum-track {
+    top: clamp(
+      var(--track-top),
+      calc(var(--forum-navigation-height) + 8px),
+      100dvh - var(--track-bottom)
+    );
+  }
 }
 
 @media (min-width: 901px) {
@@ -164,6 +206,7 @@ watch(
   touch-action: none;
   user-select: none;
   cursor: grab;
+  text-decoration: none;
 }
 
 .floating-forum-button.is-dragging {

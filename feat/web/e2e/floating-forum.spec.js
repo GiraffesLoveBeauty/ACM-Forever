@@ -3,8 +3,8 @@ import { test, expect } from '@playwright/test';
 const homeURL = /\/(?:index\.html)?$/;
 const forumURL = /\/forum\.html$/;
 
-function forumButton(page) {
-  return page.getByRole('button', { name: '进入论坛', exact: true });
+function forumLink(page) {
+  return page.getByRole('link', { name: '进入论坛', exact: true });
 }
 
 async function expectLanding(page) {
@@ -20,10 +20,10 @@ async function expectLanding(page) {
   return { artwork, icons };
 }
 
-async function dragButton(page, button, touch) {
-  const { x, y, width, height } = await button.boundingBox();
+async function dragForumLink(page, link, touch, destination) {
+  const { x, y, width, height } = await link.boundingBox();
   const start = { x: x + width / 2, y: y + height / 2 };
-  const end = { x: start.x - 96, y: start.y - 120 };
+  const end = destination ?? { x: start.x - 96, y: start.y - 120 };
   if (!touch) {
     await page.mouse.move(start.x, start.y);
     await page.mouse.down();
@@ -42,17 +42,17 @@ async function dragButton(page, button, touch) {
   }
 }
 
-async function expectSamePosition(button, previous) {
+async function expectSamePosition(link, previous) {
   await expect
     .poll(async () => {
-      const current = await button.boundingBox();
+      const current = await link.boundingBox();
       if (!current) return Infinity;
       return Math.max(Math.abs(current.x - previous.x), Math.abs(current.y - previous.y));
     })
     .toBeLessThan(24);
 }
 
-test('home shows the illustrated sequence and leaves forum loading to the entrance button', async ({
+test('home shows the illustrated sequence and leaves forum loading to the entrance link', async ({
   page,
 }) => {
   const forumRequests = [];
@@ -68,12 +68,13 @@ test('home shows the illustrated sequence and leaves forum loading to the entran
   await expect(page.getByRole('link', { name: /^(论坛|论坛首页|写新话题)$/ })).toHaveCount(0);
   expect(forumRequests).toEqual([]);
 
-  const button = forumButton(page);
-  await expect(button).toHaveText('论');
-  await button.press('Enter');
+  const link = forumLink(page);
+  await expect(link).toHaveText('论');
+  await link.press('Enter');
   await expect(page).toHaveURL(forumURL);
   await expect(page.locator('.forum-post-card').first()).toBeVisible();
-  await expect(forumButton(page)).toBeHidden();
+  await expect(page.getByRole('heading', { name: '探索版块' })).toBeFocused();
+  await expect(forumLink(page)).toBeHidden();
 
   await page.locator('.forum-brand').click();
   await expect(page).toHaveURL(homeURL);
@@ -82,7 +83,7 @@ test('home shows the illustrated sequence and leaves forum loading to the entran
   await expect(page).toHaveURL(/\/leaderboard\.html$/);
   await page.getByRole('link', { name: 'Wiki', exact: true }).click();
   await expect(page).toHaveURL(/\/wiki\.html$/);
-  await expect(forumButton(page)).toBeVisible();
+  await expect(forumLink(page)).toBeVisible();
   await page.getByRole('link', { name: '首页', exact: true }).click();
   await expect(page).toHaveURL(homeURL);
   await expectLanding(page);
@@ -106,8 +107,8 @@ test('the home illustration and forum entrance follow the selected theme', async
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
   const { artwork } = await expectLanding(page);
-  const button = forumButton(page);
-  const initialPosition = await button.boundingBox();
+  const link = forumLink(page);
+  const initialPosition = await link.boundingBox();
 
   async function readPalette() {
     const art = await artwork.evaluate((element) => {
@@ -122,7 +123,7 @@ test('the home illustration and forum entrance follow the selected theme', async
       colors.balloon = getComputedStyle(element.querySelector('.balloon-body')).backgroundImage;
       return colors;
     });
-    const entrance = await button.evaluate(async (element) => {
+    const entrance = await link.evaluate(async (element) => {
       // Selecting a swatch updates aria-pressed before the color transitions finish.
       await Promise.all(element.getAnimations().map((animation) => animation.finished));
       const { color, backgroundColor, borderTopColor } = getComputedStyle(element);
@@ -155,7 +156,7 @@ test('the home illustration and forum entrance follow the selected theme', async
   }
 
   await expect(page).toHaveURL(homeURL);
-  await expectSamePosition(button, initialPosition);
+  await expectSamePosition(link, initialPosition);
   await page.reload();
   await expect(page.getByRole('button', { name: '切换到墨夜' })).toHaveAttribute(
     'aria-pressed',
@@ -173,7 +174,7 @@ test('members can access the forum entrance from signed-in study pages', async (
   for (const path of ['/my-problems.html', '/training-tasks.html', '/home.html']) {
     await page.goto(path);
     await expect(page).toHaveURL((url) => url.pathname === path);
-    await expect(forumButton(page)).toBeVisible();
+    await expect(forumLink(page)).toBeVisible();
   }
 });
 
@@ -182,29 +183,29 @@ test('dragging preserves position across routes and reloads, and activation open
 }, { project }) => {
   const touch = project.name === 'mobile';
   await page.goto('/');
-  const button = forumButton(page);
-  await expect(button).toBeVisible();
-  const initial = await button.boundingBox();
+  const link = forumLink(page);
+  await expect(link).toBeVisible();
+  const initial = await link.boundingBox();
   const viewport = page.viewportSize();
   expect(initial.x).toBeGreaterThan(viewport.width / 2);
   expect(initial.y).toBeGreaterThan(viewport.height / 2);
 
-  await dragButton(page, button, touch);
+  await dragForumLink(page, link, touch);
   await expect(page).toHaveURL(homeURL);
-  await expect.poll(async () => initial.x - (await button.boundingBox()).x).toBeGreaterThan(60);
-  await expect.poll(async () => initial.y - (await button.boundingBox()).y).toBeGreaterThan(80);
-  const moved = await button.boundingBox();
+  await expect.poll(async () => initial.x - (await link.boundingBox()).x).toBeGreaterThan(60);
+  await expect.poll(async () => initial.y - (await link.boundingBox()).y).toBeGreaterThan(80);
+  const moved = await link.boundingBox();
 
   await page.getByRole('link', { name: '排行榜', exact: true }).click();
   await expect(page).toHaveURL(/\/leaderboard\.html$/);
-  await expectSamePosition(button, moved);
+  await expectSamePosition(link, moved);
   await page.reload();
-  await expectSamePosition(button, moved);
+  await expectSamePosition(link, moved);
 
   await page.setViewportSize({ width: 320, height: 460 });
   await expect
     .poll(() =>
-      button.evaluate((element) => {
+      link.evaluate((element) => {
         const bounds = element.getBoundingClientRect();
         return (
           bounds.left >= 0 &&
@@ -216,11 +217,11 @@ test('dragging preserves position across routes and reloads, and activation open
     )
     .toBe(true);
 
-  if (touch) await button.tap();
-  else await button.click();
+  if (touch) await link.tap();
+  else await link.click();
   await expect(page).toHaveURL(forumURL);
   await expect(page.locator('.forum-post-card').first()).toBeVisible();
-  await expect(button).toBeHidden();
+  await expect(link).toBeHidden();
 });
 
 test('the dragged forum entrance follows the desktop sidebar edge when resized and collapsed', async ({
@@ -229,12 +230,12 @@ test('the dragged forum entrance follows the desktop sidebar edge when resized a
   test.skip(project.name !== 'desktop', 'The sidebar resize control is desktop-only.');
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  const button = forumButton(page);
+  const link = forumLink(page);
   const sidebar = page.getByRole('complementary', { name: '主导航' });
   const resize = sidebar.getByRole('separator', { name: '调整网站导航宽度' });
-  await expect(button).toBeVisible();
+  await expect(link).toBeVisible();
 
-  const bounds = await button.boundingBox();
+  const bounds = await link.boundingBox();
   const centerY = bounds.y + bounds.height / 2;
   await page.mouse.move(bounds.x + bounds.width / 2, centerY);
   await page.mouse.down();
@@ -244,8 +245,8 @@ test('the dragged forum entrance follows the desktop sidebar edge when resized a
 
   async function gapToSidebar() {
     const sidebarBounds = await sidebar.boundingBox();
-    const buttonBounds = await button.boundingBox();
-    return buttonBounds.x - (sidebarBounds.x + sidebarBounds.width);
+    const linkBounds = await link.boundingBox();
+    return linkBounds.x - (sidebarBounds.x + sidebarBounds.width);
   }
 
   await expect.poll(gapToSidebar).toBeCloseTo(16, 0);
@@ -256,6 +257,46 @@ test('the dragged forum entrance follows the desktop sidebar edge when resized a
   await sidebar.getByRole('button', { name: '收起网站导航' }).click();
   await expect(sidebar.getByRole('button', { name: '展开网站导航' })).toBeVisible();
   await expect.poll(gapToSidebar).toBeCloseTo(16, 0);
+});
+
+test('the forum entrance keeps native new-tab actions', async ({ page }, { project }) => {
+  test.skip(project.name !== 'desktop', 'These pointer shortcuts are desktop-only.');
+  await page.goto('/');
+  const link = forumLink(page);
+  await expect(link).toHaveAttribute('href', '/forum.html');
+
+  for (const options of [{ button: 'middle' }, { modifiers: ['ControlOrMeta'] }]) {
+    const [tab] = await Promise.all([page.context().waitForEvent('page'), link.click(options)]);
+    await expect(tab).toHaveURL(forumURL);
+    await expect(page).toHaveURL(homeURL);
+    await tab.close();
+  }
+});
+
+test('the floating entrance stays below the mobile navigation after dragging and reloading', async ({
+  page,
+}, { project }) => {
+  test.skip(project.name !== 'mobile', 'The horizontal navigation is mobile-only.');
+  await page.goto('/leaderboard.html');
+  const link = forumLink(page);
+  const navigation = page.getByRole('complementary', { name: '主导航' });
+  await expect(link).toBeVisible();
+  await dragForumLink(page, link, true, { x: 8, y: 8 });
+  await expect(page).toHaveURL(/\/leaderboard\.html$/);
+
+  async function gapBelowNavigation() {
+    const navigationBounds = await navigation.boundingBox();
+    const linkBounds = await link.boundingBox();
+    return linkBounds.y - (navigationBounds.y + navigationBounds.height);
+  }
+  await expect.poll(gapBelowNavigation).toBeGreaterThanOrEqual(0);
+  await expect.poll(gapBelowNavigation).toBeLessThan(16);
+  await page.reload();
+  await expect.poll(gapBelowNavigation).toBeGreaterThanOrEqual(0);
+  await expect.poll(gapBelowNavigation).toBeLessThan(16);
+
+  await navigation.getByRole('link', { name: '首页', exact: true }).tap();
+  await expect(page).toHaveURL(homeURL);
 });
 
 test('forum deep links keep filters and restore the reading position after opening a post', async ({
@@ -293,7 +334,7 @@ test('forum deep links keep filters and restore the reading position after openi
   });
   expect(scroll).toBeGreaterThan(100);
   await expect(page).toHaveURL(/\/post\.html\?/);
-  await expect(forumButton(page)).toBeHidden();
+  await expect(forumLink(page)).toBeHidden();
   let releaseCategories;
   const categoriesGate = new Promise((resolve) => (releaseCategories = resolve));
   await page.route('**/api/forum/categories', async (route) => {

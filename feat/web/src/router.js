@@ -173,6 +173,17 @@ const router = createRouter({
   },
 });
 router.beforeEach(async (to) => {
+  // Shared links from the former forum homepage still target the forum list.
+  if (
+    to.name === 'landing' &&
+    (to.hash === '#forum-feed' ||
+      ['sort', 'category', 'q', 'page', 'view'].some((key) => Object.hasOwn(to.query, key)))
+  ) {
+    const target = { path: '/forum.html', query: to.query, hash: to.hash };
+    // Replace a legacy address already in the browser history, such as on Back.
+    if (router.options.history.location === to.fullPath) target.replace = true;
+    return target;
+  }
   // Recovery must mount immediately; only an explicit retry starts authentication again.
   if (to.meta.authError) return;
   // Public reading and the login form remain available while authentication is slow.
