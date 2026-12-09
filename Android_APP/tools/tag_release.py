@@ -35,6 +35,15 @@ def module_assets(directory, manifest, repository):
     if (index.get("schemaVersion") != 1 or index.get("versionCode") != manifest["versionCode"]
             or index.get("versionName") != manifest["versionName"] or len(index.get("modules", [])) != 4):
         raise ValueError("Incomplete module catalog")
+    from offline_bundle import required,verify
+    if required(manifest['versionName']):
+        if manifest.get('modulesEmbedded') is not True:raise ValueError('Complete offline APK required for publication')
+        apk_name='acmforever-'+manifest['versionName']+('-preview.'+str(manifest['previewRevision']) if preview else '')+'.apk'
+        embedded=verify(directory/apk_name,manifest)
+        keys=('id','kind','sha256','sizeBytes','revision','number')
+        actual_modules={r['id']:{k:r.get(k) for k in keys} for r in embedded['modules']}
+        expected_modules={r['id']:{k:r.get(k) for k in keys} for r in index['modules']}
+        if actual_modules!=expected_modules:raise ValueError('Published module files differ from the embedded modules')
     assets, seen = [path], set()
     for entry in index["modules"]:
         module = entry.get("id")

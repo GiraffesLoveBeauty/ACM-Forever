@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "capturedOn": "2026-12-02",
+  "capturedOn": "2026-12-09",
   "repository": "GiraffesLoveBeauty/ACM-Forever",
   "maintainers": [
     "MiaoJJ13445"
@@ -43,6 +43,15 @@
       "role": "仓库代码贡献（GitHub 记录）"
     },
     {
+      "login": "furana-creat",
+      "kind": "user",
+      "profileUrl": "https://github.com/furana-creat",
+      "avatar": "credits/avatars/248114213.png",
+      "avatarSource": "https://avatars.githubusercontent.com/u/248114213?v=4",
+      "avatarSha256": "fbaef05282c3dfa3ef26f61fb2468ff53511feb88d2f97e1b5885554027b7b67",
+      "role": "仓库代码贡献（GitHub 记录）"
+    },
+    {
       "login": "github-actions[bot]",
       "kind": "bot",
       "profileUrl": "https://github.com/apps/github-actions",
@@ -76,6 +85,15 @@
       "avatar": "credits/avatars/183781735.png",
       "avatarSource": "https://avatars.githubusercontent.com/u/183781735?v=4",
       "avatarSha256": "b49d384d111dc89f6be86deb82644dfacff1fe2829d2b0b5118954bd1ff1ddf0",
+      "role": "仓库代码贡献（GitHub 记录）"
+    },
+    {
+      "login": "MysterKE",
+      "kind": "user",
+      "profileUrl": "https://github.com/MysterKE",
+      "avatar": "credits/avatars/225791424.png",
+      "avatarSource": "https://avatars.githubusercontent.com/u/225791424?v=4",
+      "avatarSha256": "ed5a31b7cf18d64f97569f8123ffceefa2ca4c9b9f7c5a4ff5754da30bb8b99f",
       "role": "仓库代码贡献（GitHub 记录）"
     },
     {
@@ -113,15 +131,6 @@
       "avatarSource": "https://avatars.githubusercontent.com/u/244661655?v=4",
       "avatarSha256": "b388ee1a3140888a020b0aa2d4454eb2d0a1f66c60daab8a6ac3ecf0b1e12b19",
       "role": "仓库代码贡献（GitHub 记录）"
-    },
-    {
-      "login": "MysterKE",
-      "kind": "user",
-      "profileUrl": "https://github.com/MysterKE",
-      "avatar": "credits/avatars/225791424.png",
-      "avatarSource": "https://avatars.githubusercontent.com/u/225791424?v=4",
-      "avatarSha256": "ed5a31b7cf18d64f97569f8123ffceefa2ca4c9b9f7c5a4ff5754da30bb8b99f",
-      "role": "仓库代码贡献（GitHub 记录）"
     }
   ],
   "thanks": [
@@ -137,7 +146,8 @@
     "Vanilla-Yukirin",
     "chatgpt-codex-connector[bot]",
     "github-actions[bot]",
-    "MysterKE"
+    "MysterKE",
+    "furana-creat"
   ],
   "versions": {
     "1.0.4": {
@@ -1101,6 +1111,27 @@
     },
     "1.0.5": {
       "pr": 179,
+      "status": "published",
+      "uploaders": [
+        "MiaoJJ13445"
+      ],
+      "reviewRequesters": [
+        "MiaoJJ13445"
+      ],
+      "reviewers": [
+        "MiaoJJ13445"
+      ],
+      "publishers": [
+        "github-actions[bot]",
+        "MiaoJJ13445"
+      ],
+      "evidence": [
+        "https://github.com/GiraffesLoveBeauty/ACM-Forever/pull/179"
+      ],
+      "scope": "开发与提交：MiaoJJ13445；Review发起及执行：MiaoJJ13445（独立窗口辅助的本地审查，2026-12-02，审查提交b469642878ed7b6af9531ec66ae9cbbf1836894b，无可操作P0/P1/P2）。本地报告PR179-v1.0.5-Review结果.md记录172项检查通过及当前head Android CI成功；用户已授权合并及先发GitHub，Gitee等待通知。Review署名不等同GitHub人工APPROVED。 PR #179已合并，GitHub Tag Actions发布；Gitee由MiaoJJ13445于2026-12-03通过网页上传同版八附件，匿名下载均核验一致。"
+    },
+    "1.0.6": {
+      "pr": 195,
       "status": "reviewed",
       "uploaders": [
         "MiaoJJ13445"
@@ -1113,9 +1144,9 @@
       ],
       "publishers": [],
       "evidence": [
-        "https://github.com/GiraffesLoveBeauty/ACM-Forever/pull/179"
+        "https://github.com/GiraffesLoveBeauty/ACM-Forever/pull/195"
       ],
-      "scope": "开发与提交：MiaoJJ13445；Review发起及执行：MiaoJJ13445（独立窗口辅助的本地审查，2026-12-02，审查提交b469642878ed7b6af9531ec66ae9cbbf1836894b，无可操作P0/P1/P2）。本地报告PR179-v1.0.5-Review结果.md记录172项检查通过及当前head Android CI成功；用户已授权合并及先发GitHub，Gitee等待通知。Review署名不等同GitHub人工APPROVED。"
+      "scope": "开发与提交：MiaoJJ13445；Review发起及执行：MiaoJJ13445（独立窗口辅助的第三轮本地审查，2026-12-09，审查提交7f07a681027906801887c6993303c36da4347469）。本地报告PR195-v1.0.6-第三轮Review结果.md确认CI密钥路径P1关闭，无新增P0/P1/P2，209项本地测试及该提交Android/API CI通过。用户授权合并及先发GitHub，Gitee等待同步通知。Review署名不等同GitHub人工APPROVED。"
     }
   },
   "sources": [

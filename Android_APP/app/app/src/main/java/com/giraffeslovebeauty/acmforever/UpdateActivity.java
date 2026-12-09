@@ -43,9 +43,10 @@ public final class UpdateActivity extends Activity {
         options.addView(text("自动检查默认开启，登录后每天最多主动检查一次，按手机本地时间凌晨 4:00 换日。当天手动或自动检查成功后不再主动检查；失败可手动重试。进入本页与手动检查始终立即检查。发现新版先询问，点击下载后进入猫娘下载页；安装仍需系统确认。",12));
         automatic.setOnCheckedChangeListener((b,value)->{if(!painting){updates.automatic(value);if(value)updates.maybeCheck();}});
         }
-        moduleUpdates=new CheckBox(this);moduleUpdates.setText("随 App 更新已下载模块");moduleUpdates.setMinHeight(dp(48));moduleUpdates.setChecked(ModuleStore.updateTogether(this));options.addView(moduleUpdates);
+        moduleUpdates=new CheckBox(this);moduleUpdates.setText("随 App 更新已启用模块");moduleUpdates.setMinHeight(dp(48));moduleUpdates.setChecked(ModuleStore.updateTogether(this));options.addView(moduleUpdates);
+        if(OfflineModules.bundled(this))moduleUpdates.setVisibility(View.GONE);
         moduleUpdates.setOnCheckedChangeListener((b,value)->{if(!painting)ModuleStore.updateTogether(this,value);});
-        options.addView(text("默认勾选，仅更新已下载的模块。关闭后保留原文件和设置；旧资源包兼容时继续使用，原生模块须匹配新版 App，可能暂不可用。安装仍需系统确认。",12));
+        options.addView(text(OfflineModules.bundled(this)?"新版完整 APK 包含四个配套模块，只自动衔接已启用的模块；未启用的继续保持关闭，全程无需单独下载。原生模块和主包由系统一并确认安装。":"默认勾选，仅更新已下载的模块。关闭后保留原文件和设置；旧资源包兼容时继续使用，原生模块须匹配新版 App，可能暂不可用。安装仍需系统确认。",12));
         modulesSummary=text("模块：等待版本检查",12);options.addView(modulesSummary);
         moduleActions=new SpacedLayout(this);moduleActions.setOrientation(LinearLayout.VERTICAL);options.addView(moduleActions);
         ModuleHealth.listen(healthObserver);moduleStatus();button(options,"检查本机模块 / 本地恢复",()->ModuleHealth.checkAll(this));
