@@ -146,7 +146,8 @@
     "Vanilla-Yukirin",
     "chatgpt-codex-connector[bot]",
     "github-actions[bot]",
-    "MysterKE"
+    "MysterKE",
+    "furana-creat"
   ],
   "versions": {
     "1.0.4": {
