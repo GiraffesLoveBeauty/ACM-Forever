@@ -1132,17 +1132,21 @@
     },
     "1.0.6": {
       "pr": 195,
-      "status": "development",
+      "status": "reviewed",
       "uploaders": [
         "MiaoJJ13445"
       ],
-      "reviewRequesters": [],
-      "reviewers": [],
+      "reviewRequesters": [
+        "MiaoJJ13445"
+      ],
+      "reviewers": [
+        "MiaoJJ13445"
+      ],
       "publishers": [],
       "evidence": [
         "https://github.com/GiraffesLoveBeauty/ACM-Forever/pull/195"
       ],
-      "scope": "PR #195完整离线包及社区细节开发候选；尚未独立Review、合并或发布。"
+      "scope": "开发与提交：MiaoJJ13445；Review发起及执行：MiaoJJ13445（独立窗口辅助的第三轮本地审查，2026-12-09，审查提交7f07a681027906801887c6993303c36da4347469）。本地报告PR195-v1.0.6-第三轮Review结果.md确认CI密钥路径P1关闭，无新增P0/P1/P2，209项本地测试及该提交Android/API CI通过。用户授权合并及先发GitHub，Gitee等待同步通知。Review署名不等同GitHub人工APPROVED。"
     }
   },
   "sources": [
