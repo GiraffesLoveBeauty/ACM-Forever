@@ -41,3 +41,11 @@
 - 已核对GitHub最新公开版本仍为v1.0.5，尚无v1.0.6 Tag，基线main未变；公开贡献者新增furana-creat，已同步准确用户名及96px头像，当前评审/发布署名留空。
 
 尚未执行真实1.0.5含原生模块的跨版本系统覆盖升级和同code管理员测试版来回安装；本轮安装暂存回归使用同版本真实完整包，不能替代跨版本验收。最低系统API26、OPPO/鸿蒙及真实管理员账号仍需实机验收。生产发布须独立Review、当前head CI、用户授权合并及Tag发布。
+
+## CI 密钥路径修订与再次审查
+
+2026-12-09独立本地第二轮Review及根因调查针对`5abab4f`确认一项P1：完整开发APK的CI步骤假定调试密钥位于`$HOME/.android/debug.keystore`，但Gradle未接收同一路径，AGP在当前runner的XDG配置下可能使用另一位置。该head的[Android job](https://github.com/GiraffesLoveBeauty/ACM-Forever/actions/runs/48286200943/job/148241427364)在首次资源模块jarsigner签名失败；已有本地构建通过不能替代该失败结果。远端工具原始错误被旧helper隐藏，调查已对实际AGP路径和只更换密钥路径的成功对照复现，但不把推断冒充远端文件系统快照。
+
+本次修订仅调整PR CI：在Gradle前于`RUNNER_TEMP`生成独立、7天有效的JKS测试密钥，确认文件存在后，通过`localDebugKeystore`传给Gradle，并通过同一`CI_DEBUG_KEYSTORE`传给完整包脚本；结束或失败均清理临时密钥。既有签名、哈希、模块身份与对齐校验全部保留，不修改正式Tag工作流的固定发布密钥、App页面或业务API。
+
+验证使用新生成的临时密钥及隔离XDG/Android user目录，核对基础包、两个原生split、四个归档和完整APK的证书一致、内外归档字节一致、zipalign通过，且不生成默认位置的调试密钥或可发布清单。Windows本地验证不能代替Linux；提交后必须核对最终head的GitHub Android job及再次独立Review，不能沿用`5abab4f`的审查结论作为修复已通过证明。本轮继续保留development，尚未合并或发布。
