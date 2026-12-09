@@ -1,6 +1,6 @@
 # Android 1.0.6 完整离线包与社区细节
 
-状态：开发候选，待独立 Review。基线 `5246b6d`；1.0.5/code50 已发布，本轮 1.0.6/code51 不合并、不创建 Tag、不发布。
+状态：[PR #195](https://github.com/GiraffesLoveBeauty/ACM-Forever/pull/195)开发候选，待独立 Review。基线 `5246b6d`；1.0.5/code50 已发布，本轮 1.0.6/code51 不合并、不创建 Tag、不发布。
 
 ## 用户行为
 
