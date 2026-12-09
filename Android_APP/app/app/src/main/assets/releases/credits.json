@@ -1131,7 +1131,7 @@
       "scope": "开发与提交：MiaoJJ13445；Review发起及执行：MiaoJJ13445（独立窗口辅助的本地审查，2026-12-02，审查提交b469642878ed7b6af9531ec66ae9cbbf1836894b，无可操作P0/P1/P2）。本地报告PR179-v1.0.5-Review结果.md记录172项检查通过及当前head Android CI成功；用户已授权合并及先发GitHub，Gitee等待通知。Review署名不等同GitHub人工APPROVED。 PR #179已合并，GitHub Tag Actions发布；Gitee由MiaoJJ13445于2026-12-03通过网页上传同版八附件，匿名下载均核验一致。"
     },
     "1.0.6": {
-      "pr": 0,
+      "pr": 195,
       "status": "development",
       "uploaders": [
         "MiaoJJ13445"
@@ -1139,8 +1139,10 @@
       "reviewRequesters": [],
       "reviewers": [],
       "publishers": [],
-      "evidence": [],
-      "scope": "完整离线包及社区细节开发候选；尚未独立Review、合并或发布。"
+      "evidence": [
+        "https://github.com/GiraffesLoveBeauty/ACM-Forever/pull/195"
+      ],
+      "scope": "PR #195完整离线包及社区细节开发候选；尚未独立Review、合并或发布。"
     }
   },
   "sources": [
