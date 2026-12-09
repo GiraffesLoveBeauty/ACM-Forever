@@ -15,6 +15,12 @@ final class OfflineBundle implements AutoCloseable {
     final JSONObject index;
     final Map<String,ModuleSpec> modules;
     private OfflineBundle(ZipFile zip,JSONObject index,Map<String,ModuleSpec> modules){this.zip=zip;this.index=index;this.modules=modules;}
+    /** Older admin APIs whitelist manifest fields; versioned contract survives that filtering. */
+    static boolean requiredVersion(String version){
+        if(!version.matches("[0-9]+\\.[0-9]+\\.[0-9]+"))return false;
+        String[] parts=version.split("\\.");java.math.BigInteger major=new java.math.BigInteger(parts[0]),minor=new java.math.BigInteger(parts[1]),patch=new java.math.BigInteger(parts[2]);
+        return major.compareTo(java.math.BigInteger.ONE)>0||major.equals(java.math.BigInteger.ONE)&&(minor.signum()>0||patch.compareTo(java.math.BigInteger.valueOf(6))>=0);
+    }
     static boolean present(File apk)throws IOException{try(ZipFile zip=new ZipFile(apk)){return zip.getEntry(INDEX)!=null;}}
     static OfflineBundle open(File apk,int code,String version,String previewTag)throws Exception{
         ZipFile zip=new ZipFile(apk);boolean ready=false;

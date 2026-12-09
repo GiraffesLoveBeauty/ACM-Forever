@@ -9,6 +9,11 @@ public class UpdateManifestTest {
     private JSONObject release()throws Exception{return new JSONObject().put("packageName",PACKAGE).put("versionCode",23).put("versionName","0.2.9").put("apkUrl","https://updates.example.org/app.apk").put("sha256",new String(new char[64]).replace('\0','a')).put("sizeBytes",1000).put("minSdk",26);}
     @Test public void parsesCompatibleRelease()throws Exception{UpdateManifest p=new UpdateManifest(release(),PACKAGE);assertEquals(23,p.versionCode);assertEquals(1000,p.sizeBytes);assertEquals(26,p.minSdk);}
     @Test public void offlineBundleFlagIsBooleanAndLegacyRemainsCompatible()throws Exception{assertFalse(new UpdateManifest(release(),PACKAGE).modulesEmbedded);assertTrue(new UpdateManifest(release().put("modulesEmbedded",true),PACKAGE).modulesEmbedded);assertThrows(IllegalArgumentException.class,()->new UpdateManifest(release().put("modulesEmbedded","true"),PACKAGE));}
+    @Test public void oldAdminApiCanFilterNewFlagWithoutTriggeringModuleDownloads()throws Exception{
+        JSONObject value=release().put("versionName","1.0.6").put("distribution","preview").put("releaseVersionCode",24).put("previewRevision",1).put("previewTag","v1.0.6-preview.1").put("apkPath","/api/admin/android/releases/v1.0.6-preview.1/apk");value.remove("apkUrl");
+        assertTrue(UpdateManifest.administrator(value,"https://example.org").modulesEmbedded);
+        assertFalse(OfflineBundle.requiredVersion("1.0.5"));assertTrue(OfflineBundle.requiredVersion("1.0.10"));assertTrue(OfflineBundle.requiredVersion("1.1.0"));assertTrue(OfflineBundle.requiredVersion("2.0.0"));
+    }
     @Test public void rejectsAnotherChannelBeforeDownload()throws Exception{UpdateManifest p=new UpdateManifest(release().put("channel","release"),PACKAGE);p.requireChannel("release");p.requireChannel("debug");assertThrows(IllegalArgumentException.class,()->p.requireChannel("preview"));assertThrows(IllegalArgumentException.class,()->new UpdateManifest(release().put("channel","other"),PACKAGE));}
     @Test public void acceptsOlderManifestsWithoutChannel()throws Exception{UpdateManifest p=new UpdateManifest(release(),PACKAGE);p.requireChannel("debug");p.requireChannel("release");}
     @Test public void administratorManifestIsBoundToCurrentServerAndPackage()throws Exception{

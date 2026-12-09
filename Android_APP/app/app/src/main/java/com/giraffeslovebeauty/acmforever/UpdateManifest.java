@@ -30,7 +30,7 @@ final class UpdateManifest {
         notes=value.optString("notes","");if(notes.length()>8000)throw new IllegalArgumentException("更新说明过长。");
         modulesUrl=value.optString("modulesUrl","");
         if(value.has("modulesEmbedded")&&!(value.get("modulesEmbedded") instanceof Boolean))throw new IllegalArgumentException("离线模块标记无效。");
-        modulesEmbedded=value.optBoolean("modulesEmbedded",false);
+        modulesEmbedded=value.optBoolean("modulesEmbedded",false)||OfflineBundle.requiredVersion(versionName);
         if(!modulesUrl.isEmpty()&&!(distribution.equals("preview")?modulesUrl.endsWith("/api/admin/android/releases/"+previewTag+"/modules"):ModuleSpec.indexUrls(versionName).contains(modulesUrl)))throw new IllegalArgumentException("模块清单地址与版本不一致。");
         json=value.toString();
     }
