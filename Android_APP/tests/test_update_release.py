@@ -5,7 +5,10 @@ from pathlib import Path
 import tempfile
 import unittest
 import json
+import sys
 from zipfile import ZipFile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'tools'))
 
 spec = importlib.util.spec_from_file_location("create_update_manifest", Path(__file__).resolve().parents[1] / "tools/create_update_manifest.py")
 release = importlib.util.module_from_spec(spec)
@@ -17,7 +20,8 @@ class ReleaseContractTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.apk = Path(self.temp.name) / "fixture.bin"
-        self.apk.write_bytes(b"release-contract-fixture")
+        with ZipFile(self.apk, "w") as archive:
+            archive.writestr("fixture.txt", b"release-contract-fixture")
         self.badging = "package: name='com.giraffeslovebeauty.acmforever' versionCode='27' versionName='0.2.13'\nsdkVersion:'26'\n"
         self.metadata = release.parse_badging(self.badging)
         self.history = {"schemaVersion": 1, "currentVersionCode": 27, "entries": [{"versionName": "0.2.13"}]}

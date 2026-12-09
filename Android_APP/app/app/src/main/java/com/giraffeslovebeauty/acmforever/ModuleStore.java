@@ -37,10 +37,17 @@ final class ModuleStore {
     static boolean available(Context c,String id){
         if(!ModuleSpec.IDS.contains(id))return false;
         if(ModuleSpec.nativeModule(id))return installedNative(c).contains(id);
+        if(disabled(c,id))return false;
         if(ModuleHealth.damaged(id))return false;
         return new File(assets(c,id),".complete-api1").isFile();
     }
-    static boolean current(Context c,String id){return ModuleSpec.nativeModule(id)?available(c,id):new File(assetsAt(c,id,installedScope(c)),".complete-api1").isFile();}
+    static boolean current(Context c,String id){return ModuleSpec.nativeModule(id)?available(c,id):!disabled(c,id)&&new File(assetsAt(c,id,installedScope(c)),".complete-api1").isFile();}
+    static boolean disabled(Context c,String id){return !ModuleSpec.nativeModule(id)&&c.getSharedPreferences("optional_modules",0).getStringSet("disabled_resources",Collections.emptySet()).contains(id);}
+    static void resourceEnabled(Context c,String id,boolean enable)throws IOException{
+        if(ModuleSpec.nativeModule(id))throw new IOException("原生模块须通过系统安装或卸载");
+        Set<String> disabled=new HashSet<>(c.getSharedPreferences("optional_modules",0).getStringSet("disabled_resources",Collections.emptySet()));if(enable)disabled.remove(id);else disabled.add(id);
+        if(!c.getSharedPreferences("optional_modules",0).edit().putStringSet("disabled_resources",disabled).commit())throw new IOException("无法保存模块状态");CharacterArt.clear();
+    }
     /** Read-only availability may fall back; destructive operations must use the checked query. */
     static Set<String> installedNative(Context c){try{return installedNativeChecked(c);}catch(IOException unavailable){return Collections.emptySet();}}
     static Set<String> installedNativeChecked(Context c)throws IOException{
@@ -51,7 +58,7 @@ final class ModuleStore {
     static void acquired(Context c,String id){Set<String> ids=acquired(c);ids.add(id);if(!c.getSharedPreferences("optional_modules",0).edit().putStringSet("acquired",ids).commit())throw new IllegalStateException("无法保存已下载模块记录，请检查存储空间");}
     static Set<String> acquired(Context c){Set<String> ids=new HashSet<>(c.getSharedPreferences("optional_modules",0).getStringSet("acquired",Collections.emptySet()));ids.retainAll(ModuleSpec.IDS);ids.addAll(installedNative(c));for(String id:ModuleSpec.IDS)if(!ModuleSpec.nativeModule(id)&&available(c,id))ids.add(id);return ids;}
     static Set<String> updateSelection(Context c)throws Exception{
-        Set<String> ids=acquired(c);
+        Set<String> ids=OfflineModules.bundled(c)?enabled(c):acquired(c);
         Set<String> pending=new HashSet<>();
         for(String id:ids)if(ModuleSpec.nativeModule(id)&&c.getSharedPreferences("module_installs",0).getBoolean("remove_"+id,false))pending.add(id);
         if(pending.isEmpty())return ids;
@@ -62,12 +69,24 @@ final class ModuleStore {
         return ids;
     }
     static boolean updateTogether(Context c){return AppAppearance.prefs(c).getBoolean("app_update_modules",true);}
+    static Set<String> enabled(Context c)throws IOException{
+        Set<String> ids=new HashSet<>(c.getSharedPreferences("optional_modules",0).getStringSet("enabled",Collections.emptySet()));
+        ids.retainAll(ModuleSpec.IDS);ids.removeIf(ModuleSpec::nativeModule);ids.addAll(installedNativeChecked(c));
+        for(String id:ModuleSpec.IDS)if(!ModuleSpec.nativeModule(id))for(ModuleScope scope:activeScopes(c))if(assetsAt(c,id,scope).isDirectory()){ids.add(id);break;}
+        ids.removeIf(id->disabled(c,id));
+        return ids;
+    }
+    private static void enabledAsset(Context c,String id)throws IOException{
+        Set<String> ids=new HashSet<>(c.getSharedPreferences("optional_modules",0).getStringSet("enabled",Collections.emptySet()));ids.add(id);
+        if(!c.getSharedPreferences("optional_modules",0).edit().putStringSet("enabled",ids).commit())throw new IOException("无法保存模块启用记录");
+    }
     static synchronized void removeLocal(Context c,String id)throws Exception{
         ModuleSpec.name(id);
         if(ModuleSpec.nativeModule(id)&&installedNativeChecked(c).contains(id))throw new IOException("原生模块仍已安装，请先完成系统卸载确认");
         ModuleRemovalFiles.remove(new File(c.getFilesDir(),"optional-modules"),id,ModuleSpec.filename(id));
         Set<String> ids=acquired(c);ids.remove(id);
-        if(!c.getSharedPreferences("optional_modules",0).edit().putStringSet("acquired",ids).commit())throw new IOException("无法保存模块删除结果，请重试");
+        Set<String> enabled=new HashSet<>(c.getSharedPreferences("optional_modules",0).getStringSet("enabled",Collections.emptySet()));enabled.remove(id);
+        if(!c.getSharedPreferences("optional_modules",0).edit().putStringSet("acquired",ids).putStringSet("enabled",enabled).commit())throw new IOException("无法保存模块删除结果，请重试");
     }
     static void updateTogether(Context c,boolean on){AppAppearance.prefs(c).edit().putBoolean("app_update_modules",on).apply();}
     static InputStream open(Context c,String id,String relative)throws IOException{
@@ -87,7 +106,7 @@ final class ModuleStore {
         File archive=archive(c,spec);ModuleFiles.verify(archive,spec,trusted(c));
         File target=assetsAt(c,spec.id,targetScope),parent=target.getParentFile();if(!parent.isDirectory()&&!parent.mkdirs())throw new IOException("无法创建模块目录");
         activate(c,targetScope);
-        if(ModuleFiles.matches(archive,target)){receipt(target,spec);return;}
+        if(ModuleFiles.matches(archive,target)){receipt(target,spec);if(targetScope.same(installedScope(c)))enabledAsset(c,spec.id);return;}
         if(targetScope.same(installedScope(c)))ModuleHealth.recovering(spec.id);
         File staging=new File(parent,spec.id+".staging-"+UUID.randomUUID());
         File backup=new File(parent,spec.id+".backup-"+UUID.randomUUID());boolean replaced=false;
@@ -96,6 +115,7 @@ final class ModuleStore {
             try{java.nio.file.Files.move(staging.toPath(),target.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE);replaced=true;}finally{if(!replaced&&backup.exists())java.nio.file.Files.move(backup.toPath(),target.toPath(),java.nio.file.StandardCopyOption.ATOMIC_MOVE);}
         }finally{if(staging.exists())ModuleFiles.remove(staging);}
         if(replaced&&backup.exists())try{ModuleFiles.remove(backup);}catch(IOException ignored){} // A retained backup is safer than losing a completed repair.
+        if(replaced&&targetScope.same(installedScope(c)))enabledAsset(c,spec.id);
     }
     private static void receipt(File target,ModuleSpec spec)throws Exception{
         try(FileOutputStream out=new FileOutputStream(new File(target,".source-code"))){out.write(String.valueOf(spec.versionCode).getBytes(java.nio.charset.StandardCharsets.US_ASCII));out.getFD().sync();}

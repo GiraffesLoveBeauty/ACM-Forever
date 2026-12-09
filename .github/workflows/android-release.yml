@@ -49,7 +49,9 @@ jobs:
             echo 'revision=1' >> "$GITHUB_OUTPUT"
           fi
       - name: Test release contracts
-        run: python -m unittest discover -s Android_APP/tests -p 'test_*release*.py' -v
+        run: |
+          python -m unittest discover -s Android_APP/tests -p 'test_*release*.py' -v
+          python -m unittest discover -s Android_APP/tests -p 'test_offline_bundle.py' -v
       - name: Require Gitee credential only for automatic formal mirroring
         if: steps.track.outputs.channel == 'release' && env.GITEE_MIRROR_MODE == 'automatic'
         env:
@@ -125,6 +127,7 @@ jobs:
               --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
               --tag "$RELEASE_TAG" --repository "$GITHUB_REPOSITORY" --server "$GITHUB_SERVER_URL" \
               --channel "$variant" --certificate "$EXPECTED_CERTIFICATE" \
+              --staging-only \
               --output-dir "$RUNNER_TEMP/release-assets"
       - name: Package four signed optional modules for the selected distribution
         if: steps.restore.outputs.reused != 'true'
@@ -137,6 +140,24 @@ jobs:
             --keystore "$ANDROID_KEYSTORE_PATH" --jarsigner "$JAVA_HOME/bin/jarsigner" \
             --keytool "$JAVA_HOME/bin/keytool" --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" \
             --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner" --channel "$RELEASE_CHANNEL"
+      - name: Embed signed modules and sign the complete offline APK
+        if: steps.restore.outputs.reused != 'true'
+        env:
+          RELEASE_CHANNEL: ${{ steps.track.outputs.channel }}
+        run: |
+          set -euo pipefail
+          python Android_APP/tools/offline_bundle.py \
+            --apk "Android_APP/app/app/build/outputs/apk/$RELEASE_CHANNEL/app-$RELEASE_CHANNEL.apk" \
+            --output-apk "$RUNNER_TEMP/complete-offline.apk" \
+            --directory "$RUNNER_TEMP/release-assets" --channel "$RELEASE_CHANNEL" \
+            --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
+            --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign" --keystore "$ANDROID_KEYSTORE_PATH" \
+            --jarsigner "$JAVA_HOME/bin/jarsigner" --keytool "$JAVA_HOME/bin/keytool" --certificate "$EXPECTED_CERTIFICATE"
+          python Android_APP/tools/create_update_manifest.py \
+            --apk "$RUNNER_TEMP/complete-offline.apk" \
+            --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
+            --tag "$RELEASE_TAG" --repository "$GITHUB_REPOSITORY" --server "$GITHUB_SERVER_URL" \
+            --channel "$RELEASE_CHANNEL" --certificate "$EXPECTED_CERTIFICATE" --output-dir "$RUNNER_TEMP/release-assets"
       - name: Store preview APK privately and verify draft read-back
         if: steps.track.outputs.channel == 'preview'
         env:

@@ -29,7 +29,11 @@ final class OptionalModulesUiSmoke {
             AppAppearance.prefs(app).edit().putString("api_base_url","https://modules.test.invalid").putBoolean("auto_login",false).putBoolean("app_update_automatic",false).putString("app_update_url","https://modules.test.invalid/update.json").commit();
             app.api().setBaseUrl("https://modules.test.invalid");app.api().setNetworkAvailable(()->true);app.api().login("90000001","Synthetic-Only!");
             trace("logged in");
-            if(mode.equals("modules-storage")){
+            if(mode.equals("modules-offline")){
+                offline();
+            }else if(mode.equals("modules-offline-staging")){
+                offlineStaging();
+            }else if(mode.equals("modules-storage")){
                 storage();
             }else if(mode.equals("modules-pending-removal")){
                 pendingRemoval();
@@ -64,8 +68,8 @@ final class OptionalModulesUiSmoke {
                 check(ModuleStore.available(app,"cat-art")&&ModuleStore.assets(app,"cat-art").getAbsolutePath().contains("/40/"),"compatible older resources remain usable");
                 check(ModuleStore.archive(app,"advanced",39).isFile()&&ModuleStore.archive(app,"advanced",40).isFile(),"all older downloaded modules retained");
                 check(!ModuleStore.updateTogether(app)&&ModuleStore.acquired(app).size()==4,"opt-out and inventory survive upgrade");
-            }else if(mode.startsWith("modules-install-")){
-                role="admin";app.api().refreshSession();String id=mode.substring("modules-install-".length());
+            }else if(mode.startsWith("modules-install-")||mode.startsWith("modules-offline-install-")){
+                role="admin";app.api().refreshSession();String id=mode.substring(mode.lastIndexOf('-')+1);
                 activity=open(ModuleDownloadActivity.class,new Intent().putExtra("module_id",id).putExtra("next",OptionalModules.target(app,id)));
                 await(()->"approval".equals(ModuleDownloads.get(app).state(id).phase),"system installation confirmation");
                 Bundle status=new Bundle();status.putString("stream","INSTALLER_READY "+id+"\n");test.sendStatus(0,status);
@@ -124,6 +128,41 @@ final class OptionalModulesUiSmoke {
         test.finish(outcome,result);
     }
     private File firstResource(File directory)throws Exception{try(java.util.stream.Stream<java.nio.file.Path> paths=java.nio.file.Files.walk(directory.toPath())){return paths.filter(java.nio.file.Files::isRegularFile).map(java.nio.file.Path::toFile).filter(f->!f.getName().startsWith(".")&&f.length()>0).findFirst().orElseThrow(()->new IOException("No payload resource"));}}
+    private void offline()throws Exception{
+        check(OfflineModules.bundled(app),"complete APK carries its offline catalog");
+        Map<String,ModuleSpec> catalog=ModuleNetwork.catalog(app);check(catalog.size()==4,"all four built-in modules");
+        for(String id:Arrays.asList("official-themes","cat-art")){
+            check(!ModuleStore.enabled(app).contains(id),"untouched resource starts inactive "+id);
+            ModuleDownloads.get(app).start(id);await(()->"done".equals(ModuleDownloads.get(app).state(id).phase),"local resource enable "+id);
+            check(ModuleHealth.verify(app,id).intact&&ModuleStore.enabled(app).contains(id),"signed local resource enabled "+id);
+            File resource=firstResource(ModuleStore.assets(app,id));byte[] expected=java.nio.file.Files.readAllBytes(resource.toPath());java.nio.file.Files.write(resource.toPath(),new byte[]{0});
+            check(ModuleHealth.verify(app,id).intact&&Arrays.equals(expected,java.nio.file.Files.readAllBytes(resource.toPath())),"local corruption restored "+id);
+            ModuleStore.resourceEnabled(app,id,false);check(!ModuleStore.available(app,id)&&!ModuleStore.updateSelection(app).contains(id),"disabled module excluded from update");
+            check(ModuleHealth.verify(app,id).intact&&!ModuleStore.available(app,id),"background repair never reenables disabled resource");
+            ModuleDownloads.get(app).start(id);await(()->"done".equals(ModuleDownloads.get(app).state(id).phase)&&ModuleStore.available(app,id),"explicit resource reenable");
+            ModuleHealth.removeLocal(app,id);check(!ModuleStore.enabled(app).contains(id),"cleanup removes activation and copies");
+            ModuleDownloads.get(app).start(id);await(()->"done".equals(ModuleDownloads.get(app).state(id).phase)&&ModuleStore.available(app,id),"offline restore after cleanup");
+        }
+        check(!OptionalModules.allowed(app,"admin"),"member cannot activate admin feature");
+        administrator();
+        for(String id:Arrays.asList("advanced","admin")){ModuleSpec spec=catalog.get(id);File target=ModuleStore.archive(app,spec);ModuleNetwork.download(app,spec,target,n->{},()->false);ModuleFiles.verify(target,spec,ModuleStore.trusted(app));check(!ModuleStore.available(app,id)&&!ModuleStore.enabled(app).contains(id),"staged native archive remains inactive "+id);}
+        check(downloads==0,"no release host request while enabling/restoring four built-in archives");
+        activity=open(ModuleManagerActivity.class,new Intent());await(()->has("完整离线模块 · 按需启用"),"offline module manager");
+    }
+    private void offlineStaging()throws Exception{
+        administrator();check(OfflineModules.bundled(app),"full installed APK");
+        ModuleStore.resourceEnabled(app,"cat-art",false);Set<String> nativeBefore=ModuleStore.installedNativeChecked(app);boolean oldTogether=ModuleStore.updateTogether(app);ModuleStore.updateTogether(app,false);
+        String history=AppAppearance.prefs(app).getString("search_history","");int color=AppAppearance.prefs(app).getInt("theme_primary",0);File apk=OfflineModules.installedApk(app);List<String> statuses=new ArrayList<>();
+        try{
+            UpdateManifest release=new UpdateManifest(new JSONObject().put("packageName",app.getPackageName()).put("versionCode",ModuleStore.code(app)).put("versionName",ModuleStore.version(app)).put("apkUrl",UpdateSources.asset(ModuleStore.version(app),"acmforever-"+ModuleStore.version(app)+".apk",false)).put("sha256",ModuleFiles.hash(apk)).put("sizeBytes",apk.length()).put("modulesEmbedded",true),app.getPackageName());
+            Map<String,File> staged=OfflineModules.prepare(app,apk,release,()->false,statuses::add);
+            check(staged.keySet().equals(nativeBefore),"only installed native modules carried over despite legacy opt-out");
+            for(String id:staged.keySet()){ModuleSpec spec=OfflineModules.catalog(app).get(id);ModuleFiles.verify(staged.get(id),spec,ModuleStore.trusted(app));}
+            check(!ModuleStore.available(app,"cat-art")&&statuses.stream().noneMatch(s->s.contains("分层猫娘素材")),"disabled resource neither staged nor enabled");
+            check(ModuleStore.available(app,"official-themes"),"enabled resource remains usable");check(downloads==0,"complete APK staging makes no release requests");
+            check(history.equals(AppAppearance.prefs(app).getString("search_history",""))&&color==AppAppearance.prefs(app).getInt("theme_primary",0),"theme and history unchanged");
+        }finally{ModuleStore.updateTogether(app,oldTogether);ModuleStore.resourceEnabled(app,"cat-art",true);}
+    }
     private void downloadFrom(String label,String id)throws Exception{
         click(label);await(()->has("下载喵"),"consent "+id);Instrumentation.ActivityMonitor monitor=test.addMonitor(ModuleDownloadActivity.class.getName(),null,false);
         try{click("下载喵");Activity page=test.waitForMonitorWithTimeout(monitor,8000);check(page!=null,"download page "+id);activity=page;opened.add(page);await(()->ModuleStore.available(app,id)&&(has("打开模块")||has("完成")),"signed installed "+id);}finally{test.removeMonitor(monitor);}
@@ -294,6 +333,7 @@ final class OptionalModulesUiSmoke {
         @Override public OutputStream getOutputStream(){return new ByteArrayOutputStream();}
         @Override public Map<String,List<String>> getHeaderFields(){return url.getPath().endsWith("/login")?Collections.singletonMap("Set-Cookie",Collections.singletonList("session=modules-fixture; Path=/; Secure; HttpOnly")):Collections.emptyMap();}
         @Override public InputStream getInputStream()throws IOException{
+            if(mode.startsWith("modules-offline")&&!url.getHost().equals("modules.test.invalid")){downloads++;throw new IOException("Offline verification forbids release downloads");}
             if(url.getHost().equals("github.com")){String name=url.getPath().substring(url.getPath().lastIndexOf('/')+1);String version=url.getPath().replaceFirst(".*/download/v([^/]+)/.*","$1");File versioned=new File(app.getFilesDir(),"module-fixtures/"+version+"/"+name);if(!name.equals("modules.json"))downloads++;return new FileInputStream(versioned.isFile()?versioned:new File(app.getFilesDir(),"module-fixtures/"+name));}
             if(!url.getHost().equals("modules.test.invalid"))throw new IOException("External test traffic blocked");
             String response=url.getPath().endsWith("/me")?"{\"authenticated\":true,\"csrf_token\":\"test-only\",\"role\":\""+role+"\",\"qq_id\":\"90000001\"}":"{}";

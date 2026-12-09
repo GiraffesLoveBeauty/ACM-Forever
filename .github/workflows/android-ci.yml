@@ -34,6 +34,9 @@ jobs:
       - name: Test independent module revisions and old catalog compatibility
         run: python -m unittest discover -s Android_APP/tests -p 'test_module_revisions.py' -v
 
+      - name: Test complete offline bundle contracts
+        run: python -m unittest discover -s Android_APP/tests -p 'test_offline_bundle.py' -v
+
       - name: Verify original official theme resources
         run: python -m unittest discover -s Android_APP/tests -p 'test_theme_renderer*.py' -v
 
@@ -55,3 +58,15 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew --no-daemon testDebugUnitTest testReleaseUnitTest testPreviewUnitTest lintDebug lintRelease lintPreview :app:assembleDebug :advanced:assembleDebug :admin:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :advanced:assembleRelease :admin:assembleRelease :app:assemblePreview :advanced:assemblePreview :admin:assemblePreview
+
+      - name: Build and verify the complete development APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: android
+          ANDROID_KEY_PASSWORD: android
+          ANDROID_KEY_ALIAS: androiddebugkey
+        run: |
+          python Android_APP/tools/build_offline_candidate.py --app-root Android_APP/app \
+            --resources Android_APP/module-resources --output-dir "$RUNNER_TEMP/offline-candidate" \
+            --keystore "$HOME/.android/debug.keystore" --jarsigner "$JAVA_HOME/bin/jarsigner" --keytool "$JAVA_HOME/bin/keytool" \
+            --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
+            --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign"

@@ -208,7 +208,7 @@ final class AppUpdates {
     }
     private void checkModules(UpdateManifest found){long moduleTicket=moduleCheckGeneration;moduleIo.execute(()->{
         String report="尚未下载可选模块";
-        try{if(!ModuleStore.acquired(context).isEmpty())report=found.modulesUrl.isEmpty()?"此版本未提供模块更新清单；旧文件与设置会保留":ModuleUpdates.summary(context,found);}
+        try{if(found.modulesEmbedded)report="完整离线 APK 已包含四个模块；安装时只衔接已启用模块，无需单独下载。";else if(!ModuleStore.acquired(context).isEmpty())report=found.modulesUrl.isEmpty()?"此版本未提供模块更新清单；旧文件与设置会保留":ModuleUpdates.summary(context,found);}
         catch(Exception failure){report="模块检查失败："+failure.getMessage();}
         String value=report;ui.post(()->{if(moduleTicket!=moduleCheckGeneration||release!=found)return;checkedModules=value;changed();});
     });}
@@ -382,7 +382,7 @@ final class AppUpdates {
         installRequested=false;verifying=true;moduleStatus="正在检查已下载模块…";error="";changed();final long ticket=generation;final UpdateManifest expected=release;final File base=verifiedFile();
         io.execute(()->{try{
             validatePackage(base,expected);
-            Map<String,File> modules=ModuleUpdates.prepare(context,expected,()->ticket!=generation,text->ui.post(()->{if(ticket==generation){moduleStatus=text;changed();}}));
+            Map<String,File> modules=expected.modulesEmbedded?OfflineModules.prepare(context,base,expected,()->ticket!=generation,text->ui.post(()->{if(ticket==generation){moduleStatus=text;changed();}})):ModuleUpdates.prepare(context,expected,()->ticket!=generation,text->ui.post(()->{if(ticket==generation){moduleStatus=text;changed();}}));
             if(ticket!=generation)return;
             if(!modules.isEmpty()||!ModuleStore.installedNative(context).isEmpty()){
                 ModuleInstaller.commit(context,installReceipt(),base,modules,()->ticket!=generation);

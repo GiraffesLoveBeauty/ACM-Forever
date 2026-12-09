@@ -26,6 +26,7 @@ final class ListPagingUiSmoke {
             app.api().setBaseUrl("https://list-pages.test.invalid");app.api().setNetworkAvailable(()->true);app.api().login("90000001","Synthetic!Only43");
             activity=(MainActivity)test.startActivitySync(new Intent(app,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TASK));
             await(()->ready()&&has("Post 2"),"first two forum posts");Thread.sleep(500);
+            main(()->{TextView footer=(TextView)field("forumMore");check(!(footer instanceof Button)&&footer.getTextSize()/app.getResources().getDisplayMetrics().scaledDensity<=12.1f,"compact transparent text footer");check(footer.getBackground()==null||footer.getBackground() instanceof android.graphics.drawable.ColorDrawable&&((android.graphics.drawable.ColorDrawable)footer.getBackground()).getColor()==android.graphics.Color.TRANSPARENT,"footer has no panel or border");});
             check(!has("Post 3")&&reads.stream().filter(s->s.contains("/forum/posts?")).count()==1,"first screen must make only a two-item request");
             main(()->{ScrollView scroll=(ScrollView)field("pageScroll");scroll.scrollTo(0,scroll.getChildAt(0).getHeight());});
             test.waitForIdleSync();
@@ -37,6 +38,7 @@ final class ListPagingUiSmoke {
             int[] y={0};main(()->{ScrollView scroll=(ScrollView)field("pageScroll");scroll.scrollTo(0,400);y[0]=scroll.getScrollY();invoke("openPost",int.class,1);});
             await(()->ready()&&has("预览评论"),"post detail");main(activity::onBackPressed);
             await(()->ready()&&has("Post 7"),"return restores loaded forum range");test.waitForIdleSync();main(()->check(Math.abs(((ScrollView)field("pageScroll")).getScrollY()-y[0])<=2,"return retains forum reading position: expected "+y[0]+", actual "+((ScrollView)field("pageScroll")).getScrollY()));
+            click("继续加载社区话题");await(()->ready()&&has("Post 8")&&has("你已抵达世界的尽头"),"last page uses world-end text");
             app.api().clearReadCaches();
             main(()->invoke("refreshCurrentPage"));await(()->ready()&&has("Post 2")&&!has("Post 3"),"forum pull refresh resets to first two posts");
             // No cached first load: pagination gets a separate error card, then retry must remove it.

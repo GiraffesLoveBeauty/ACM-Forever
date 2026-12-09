@@ -10,6 +10,7 @@ final class UpdateManifest {
     final String packageName,versionName,apkUrl,sha256,notes,channel,modulesUrl,distribution,previewTag;
     final long versionCode,sizeBytes,releaseVersionCode;
     final int minSdk,previewRevision;
+    final boolean modulesEmbedded;
     private final String json;
     UpdateManifest(JSONObject value,String expectedPackage)throws Exception{
         packageName=value.getString("packageName");
@@ -28,6 +29,8 @@ final class UpdateManifest {
         if(sizeBytes<0||sizeBytes>MAX_APK_BYTES||minSdk<1)throw new IllegalArgumentException("安装包大小或系统版本要求无效。");
         notes=value.optString("notes","");if(notes.length()>8000)throw new IllegalArgumentException("更新说明过长。");
         modulesUrl=value.optString("modulesUrl","");
+        if(value.has("modulesEmbedded")&&!(value.get("modulesEmbedded") instanceof Boolean))throw new IllegalArgumentException("离线模块标记无效。");
+        modulesEmbedded=value.optBoolean("modulesEmbedded",false);
         if(!modulesUrl.isEmpty()&&!(distribution.equals("preview")?modulesUrl.endsWith("/api/admin/android/releases/"+previewTag+"/modules"):ModuleSpec.indexUrls(versionName).contains(modulesUrl)))throw new IllegalArgumentException("模块清单地址与版本不一致。");
         json=value.toString();
     }

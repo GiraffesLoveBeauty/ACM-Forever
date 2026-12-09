@@ -116,7 +116,7 @@ public final class MainActivity extends Activity {
     private String forumKey="";
     private ForumFeed forumFeed;
     private LinearLayout forumRows;
-    private Button forumMore;
+    private TextView forumMore;
     private boolean forumBusy,forumSwipe;
     private float forumTouchY;
     private int rankPageSize = 20;
@@ -805,8 +805,8 @@ public final class MainActivity extends Activity {
         forumHeader(null);
         forumRows=column();content.addView(forumRows);loadingRegion=forumRows;
         forumRows.addView(label("正在加载社区话题…",14,MUTED,false));
-        forumMore=action("正在加载…",false);forumMore.setContentDescription("继续加载社区话题");forumMore.setEnabled(false);
-        forumMore.setOnClickListener(v->loadMoreForum());content.addView(forumMore);
+        forumMore=label("正在加载…",12,MUTED,false);forumMore.setGravity(Gravity.CENTER);forumMore.setBackgroundColor(Color.TRANSPARENT);forumMore.setPadding(dp(12),dp(12),dp(12),dp(12));forumMore.setMinHeight(dp(48));forumMore.setContentDescription("继续加载社区话题");forumMore.setEnabled(false);
+        forumMore.setOnClickListener(v->loadMoreForum());content.addView(forumMore,new LinearLayout.LayoutParams(-1,-2));
         loadForumPages(serial,1,forumPageCount);
     }
 
@@ -832,7 +832,7 @@ public final class MainActivity extends Activity {
     }
 
     private void loadForumPages(int serial,int from,int to){
-        forumBusy=true;forumMore.setEnabled(false);forumMore.setText("正在加载…");
+        forumBusy=true;forumMore.setVisibility(View.VISIBLE);forumMore.setEnabled(false);forumMore.setText("正在加载…");
         String parameters="&sort="+sort+"&q="+encode(query)+"&category="+encode(category);
         loadPage(serial,()->readForumPages(serial,from,to,parameters));
         // Incremental requests share one reconnect read; do not accumulate one retry per swipe.
@@ -863,7 +863,8 @@ public final class MainActivity extends Activity {
         forumRows.removeAllViews();JSONArray rows=forumFeed.visibleRows(forumVisibleCount);
         if(rows.length()==0)forumRows.addView(label("这里还没有话题，试试其他分类或关键词。",14,MUTED,false));
         for(int i=0;i<rows.length();i++)addPost(forumRows,rows.optJSONObject(i));
-        forumMore.setText(forumBusy?"正在刷新…":forumFeed.more(forumVisibleCount)?"继续向下滑动加载":"已显示全部话题");
+        forumMore.setText(forumBusy?"正在刷新…":forumFeed.more(forumVisibleCount)?"继续向下滑动加载":"你已抵达世界的尽头");
+        forumMore.setVisibility(rows.length()==0?View.GONE:View.VISIBLE);
         forumMore.setEnabled(!forumBusy&&forumFeed.more(forumVisibleCount));forumMore.setOnClickListener(v->loadMoreForum());
         pendingScroll=y;
     }
