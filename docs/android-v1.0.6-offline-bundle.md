@@ -1,6 +1,6 @@
 # Android 1.0.6 完整离线包与社区细节
 
-状态：[PR #195](https://github.com/GiraffesLoveBeauty/ACM-Forever/pull/195)开发候选，待独立 Review。基线 `5246b6d`；1.0.5/code50 已发布，本轮 1.0.6/code51 不合并、不创建 Tag、不发布。
+状态：[PR #195](https://github.com/GiraffesLoveBeauty/ACM-Forever/pull/195)第三轮独立本地Review通过，审查提交`7f07a681027906801887c6993303c36da4347469`。基线`5246b6d`；1.0.5/code50已发布，用户已授权合并并通过新Tag发布1.0.6/code51至GitHub，Gitee等待用户同步后通知。当前仅补录完成记录，最终增量及head CI仍须核对，不预填发布者。
 
 ## 用户行为
 
@@ -48,4 +48,4 @@
 
 本次修订仅调整PR CI：在Gradle前于`RUNNER_TEMP`生成独立、7天有效的JKS测试密钥，确认文件存在后，通过`localDebugKeystore`传给Gradle，并通过同一`CI_DEBUG_KEYSTORE`传给完整包脚本；结束或失败均清理临时密钥。既有签名、哈希、模块身份与对齐校验全部保留，不修改正式Tag工作流的固定发布密钥、App页面或业务API。
 
-验证使用新生成的临时密钥及隔离XDG/Android user目录，核对基础包、两个原生split、四个归档和完整APK的证书一致、内外归档字节一致、zipalign通过，且不生成默认位置的调试密钥或可发布清单。Windows本地验证不能代替Linux；提交后必须核对最终head的GitHub Android job及再次独立Review，不能沿用`5abab4f`的审查结论作为修复已通过证明。本轮继续保留development，尚未合并或发布。
+验证使用新生成的临时密钥及隔离XDG/Android user目录，核对基础包、两个原生split、四个归档和完整APK的证书一致、内外归档字节一致、zipalign通过，且不生成默认位置的调试密钥或可发布清单。Windows本地验证不能代替Linux；`7f07a68`的[Android job](https://github.com/GiraffesLoveBeauty/ACM-Forever/actions/runs/48313082559/job/148335137595)已在Linux完整执行打包并成功，[API/Test job](https://github.com/GiraffesLoveBeauty/ACM-Forever/actions/runs/48313082528/job/148335137550)成功。第三轮报告确认P1关闭，重跑209项本地测试通过且无新增P0/P1/P2。已据真实证据补为reviewed；本次只补署名、更新说明与文档，运行代码保持，发布前仍核对补录增量及最终head CI。报告的设备升级和管理员渠道验收边界继续保留，不将代码审查视为全设备验证。
