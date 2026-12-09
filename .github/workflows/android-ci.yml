@@ -53,11 +53,30 @@ jobs:
       - name: Install Android SDK platform
         run: sdkmanager --install "platforms;android-35" "build-tools;35.0.0"
 
+      - name: Create an isolated CI debug signing key
+        env:
+          ANDROID_KEYSTORE_PASSWORD: android
+          ANDROID_KEY_PASSWORD: android
+          ANDROID_KEY_ALIAS: androiddebugkey
+        run: |
+          set -euo pipefail
+          umask 077
+          ci_key="$RUNNER_TEMP/acmforever-ci-debug.jks"
+          test ! -e "$ci_key"
+          "$JAVA_HOME/bin/keytool" -genkeypair -noprompt -storetype JKS \
+            -keystore "$ci_key" -storepass:env ANDROID_KEYSTORE_PASSWORD \
+            -keypass:env ANDROID_KEY_PASSWORD -alias "$ANDROID_KEY_ALIAS" \
+            -keyalg RSA -keysize 2048 -validity 7 -dname 'CN=ACMForever ephemeral CI test'
+          test -s "$ci_key"
+          echo "CI_DEBUG_KEYSTORE=$ci_key" >> "$GITHUB_ENV"
+
       - name: Test and build Android app
         working-directory: Android_APP/app
         run: |
+          set -euo pipefail
+          test -s "$CI_DEBUG_KEYSTORE"
           chmod +x gradlew
-          ./gradlew --no-daemon testDebugUnitTest testReleaseUnitTest testPreviewUnitTest lintDebug lintRelease lintPreview :app:assembleDebug :advanced:assembleDebug :admin:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :advanced:assembleRelease :admin:assembleRelease :app:assemblePreview :advanced:assemblePreview :admin:assemblePreview
+          ./gradlew --no-daemon "-PlocalDebugKeystore=$CI_DEBUG_KEYSTORE" testDebugUnitTest testReleaseUnitTest testPreviewUnitTest lintDebug lintRelease lintPreview :app:assembleDebug :advanced:assembleDebug :admin:assembleDebug :app:assembleDebugAndroidTest :app:assembleRelease :advanced:assembleRelease :admin:assembleRelease :app:assemblePreview :advanced:assemblePreview :admin:assemblePreview
 
       - name: Build and verify the complete development APK
         env:
@@ -65,8 +84,14 @@ jobs:
           ANDROID_KEY_PASSWORD: android
           ANDROID_KEY_ALIAS: androiddebugkey
         run: |
+          set -euo pipefail
+          test -s "$CI_DEBUG_KEYSTORE"
           python Android_APP/tools/build_offline_candidate.py --app-root Android_APP/app \
             --resources Android_APP/module-resources --output-dir "$RUNNER_TEMP/offline-candidate" \
-            --keystore "$HOME/.android/debug.keystore" --jarsigner "$JAVA_HOME/bin/jarsigner" --keytool "$JAVA_HOME/bin/keytool" \
+            --keystore "$CI_DEBUG_KEYSTORE" --jarsigner "$JAVA_HOME/bin/jarsigner" --keytool "$JAVA_HOME/bin/keytool" \
             --aapt "$ANDROID_HOME/build-tools/35.0.0/aapt" --apksigner "$ANDROID_HOME/build-tools/35.0.0/apksigner" \
             --zipalign "$ANDROID_HOME/build-tools/35.0.0/zipalign"
+
+      - name: Remove the temporary CI signing key
+        if: always()
+        run: rm -f -- "$RUNNER_TEMP/acmforever-ci-debug.jks"
