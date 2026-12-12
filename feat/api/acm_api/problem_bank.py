@@ -38,14 +38,20 @@ async def problem_bank_status(db):
 
 def merge_metadata(old, metadata):
     merged = json.loads(old["metadata_json"]) if old else {}
+    platform = metadata["platform"]
     for key, value in metadata.items():
-        if metadata.get("platform") == "luogu":
+        if platform == "luogu":
             if key == "luogu":
                 merged[key] = {**merged.get(key, {}), **value}
             else:
                 merged[key] = value
             continue
-        if key == "problem_rating" and metadata.get("difficulty_missing") is True:
+        if key == "nowcoder" and platform == "nowcoder":
+            merged[key] = {**merged.get(key, {}), **value}
+            continue
+        if platform == "nowcoder" and key in {"problem_rating", "tags"}:
+            merged[key] = value
+        elif key == "problem_rating" and metadata.get("difficulty_missing") is True:
             merged[key] = None
         elif (key == "problem_rating" and value is None) or (key == "tags" and not value):
             merged.setdefault(key, value)
@@ -56,15 +62,19 @@ def merge_metadata(old, metadata):
     return merged
 
 
-async def save_catalog_entry(db, merged):
+async def save_catalog_entry(db, merged, metadata):
+    # A matched Nowcoder catalog row supplies these fields even when they are empty.
+    nowcoder = metadata["platform"] == "nowcoder"
     await db.execute(
         """INSERT INTO recommendations(platform,problem_id,problem_name,problem_rating,problem_url,tags)
         VALUES (?,?,?,?,?,?) ON CONFLICT(platform,problem_id) DO UPDATE SET
         problem_name=excluded.problem_name,problem_url=excluded.problem_url,
-        problem_rating=CASE WHEN excluded.platform='luogu' OR ? THEN NULL ELSE COALESCE(excluded.problem_rating,recommendations.problem_rating) END,
-        tags=CASE WHEN excluded.platform='luogu' OR excluded.tags<>'' THEN excluded.tags ELSE recommendations.tags END""",
+        problem_rating=CASE WHEN excluded.platform='luogu' OR ? THEN NULL
+            WHEN ? THEN excluded.problem_rating ELSE COALESCE(excluded.problem_rating,recommendations.problem_rating) END,
+        tags=CASE WHEN excluded.platform='luogu' OR ? OR excluded.tags<>'' THEN excluded.tags ELSE recommendations.tags END""",
         (merged["platform"], merged["problem_id"], merged["problem_name"], merged.get("problem_rating"),
-         merged["problem_url"], ",".join(merged.get("tags", [])), int(merged.get("difficulty_missing") is True)),
+         merged["problem_url"], ",".join(merged.get("tags", [])), merged.get("difficulty_missing") is True,
+         nowcoder and "problem_rating" in metadata, nowcoder and "tags" in metadata),
     )
 
 
@@ -88,7 +98,7 @@ async def save_metadata_batch(db, items):
                  merged["problem_name"], merged.get("problem_rating"), merged["problem_url"],
                  json.dumps(merged.get("tags", []), ensure_ascii=False), json.dumps(merged, ensure_ascii=False), now, now),
             )
-            await save_catalog_entry(db, merged)
+            await save_catalog_entry(db, merged, metadata)
         await db.commit()
     except BaseException:
         await db.rollback()
@@ -132,7 +142,7 @@ async def save_problem(db, metadata, content):
              content["requested_language"], json.dumps(content["samples"], ensure_ascii=False),
              len(content["samples"]), content["source_url"], content["sha256"], now, now, now, now),
         )
-        await save_catalog_entry(db, merged)
+        await save_catalog_entry(db, merged, metadata)
         await db.commit()
     except BaseException:
         await db.rollback()

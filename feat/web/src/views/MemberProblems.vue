@@ -410,7 +410,7 @@ watch(
                   <div v-else class="bank-result-tags">
                     <small class="muted">原站标签：</small
                     ><ProblemTags :tags="row.tags" :platform="row.platform" />
-                    <small class="muted">算法标签待接入</small>
+                    <small v-if="row.platform !== 'nowcoder'" class="muted">算法标签待接入</small>
                   </div>
                 </div>
                 <span class="chips bank-problem-actions"

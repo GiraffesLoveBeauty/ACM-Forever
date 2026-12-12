@@ -329,6 +329,30 @@ test('only trusted HTTPS images are retained and external links are isolated', (
   assert.equal(container.querySelector('a').rel, 'noopener noreferrer');
 });
 
+test('Nowcoder details show local math, trusted diagrams and copyable samples', async () => {
+  responseData = saved({
+    platform: 'nowcoder',
+    problem_id: '330166',
+    problem_name: '公开示例',
+    problem_url: 'https://ac.nowcoder.com/acm/problem/330166',
+    tags: ['广度优先搜索(BFS)'],
+    statement_html: String.raw`<p>计算 \(n^2\)</p><img src="https://uploadfiles.nowcoder.com/diagram.png">
+      <img src="https://uploadfiles.nowcoder.com.evil.test/diagram.png" alt="外部图">`,
+    statement_language: 'zh-CN',
+  });
+  await page(Problem, '/problem.html?platform=nowcoder&problem_id=330166');
+  assert.deepEqual(calls.map((call) => call.url), ['/api/me/problems/nowcoder/330166']);
+  assert.match(textOf(mounted.root), /牛客.*广度优先搜索/);
+  assert.ok(textOf(element('problem-samples')).includes('复制样例 1 输入'));
+  const statement = document.createElement('div');
+  statement.innerHTML = element('problem-statement').props.innerHTML;
+  assert.ok(statement.querySelector('math'));
+  assert.deepEqual([...statement.querySelectorAll('img')].map((img) => img.src), [
+    'https://uploadfiles.nowcoder.com/diagram.png',
+  ]);
+  assert.ok(statement.textContent.includes('外部图'));
+});
+
 test('plain statements remain text and KaTeX cannot enable trusted HTML or URLs', () => {
   const plain = '<img src=x onerror=alert(1)>\n  text\n';
   assert.equal(

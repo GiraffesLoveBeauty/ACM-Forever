@@ -367,7 +367,7 @@ PDF 在题目详情页内通过本地 PDF.js 绘制，支持翻页、缩放和�
 
 `GET /api/admin/database` 返回 `initialized`、`missing_tables` 和 `platforms` 统计数组（`platform/total/collected/failed/samples`）。`POST /api/admin/database/init` 使用服务器配置的数据库执行初始化，接受空请求或 `{}`，不接受文件路径或重置参数，返回 `success/message` 及相同统计。两者要求管理员或 Root 会话；初始化还须携带 CSRF。初始化可以重复执行，保留已有数据。
 
-`POST /api/admin/problems/sync` 让服务器直接抓取公开 AtCoder、Codeforces 或洛谷 P 题目，并写入服务端 `ACM_DATABASE_PATH` 指定的 SQLite。使用 Web `admin/root` 登录 Cookie，必须携带 `X-CSRF-Token`。未登录返回 401，普通成员或缺少 CSRF 返回 403，需要首次改密时返回 428。
+`POST /api/admin/problems/sync` 让服务器直接抓取公开 AtCoder、Codeforces、洛谷 P 或牛客竞赛题目，并写入服务端 `ACM_DATABASE_PATH` 指定的 SQLite。使用 Web `admin/root` 登录 Cookie，必须携带 `X-CSRF-Token`。未登录返回 401，普通成员或缺少 CSRF 返回 403，需要首次改密时返回 428。
 
 请求示例：
 
@@ -459,6 +459,16 @@ print(task["status"], task["progress"], task["result"])
 成功的题面 HTML（包含样例章节）、纯文本及 `samples` JSON 数组存于 `crawler_problems` 的同一行，没有独立样例表。样例保留输入输出的空格与换行，CF 的逐行 div 和旧版 br 排版会还原为换行。AtCoder 空白处理详见 [采集说明](crawler-samples.md#样例直接保存在题目中)。同时原子更新现有 `recommendations`，使 `GET /api/problems` 和成员题库列表能够展示新题。AtCoder 官方列表不提供估算难度和算法标签；本链路另外关联 AtCoder Problems 模型写入估计难度，算法标签仍不自动生成；CF 保存元数据中的 Rating 与 tags，缺失 Rating 为 null。下载、解析或数据库写入失败时保留已有题面与样例，并在已有题目行中记录最近失败。
 
 服务启动会自动建表；也可先在部署目录运行 `python3 -m api.init_db --database /root/acm-forever-data/acm_forever.db`，详见 [服务端初始化说明](../feat/api/README.md#单独初始化数据库与题目采集)。
+
+### 牛客竞赛题库
+
+管理后台的题库采集支持按牛客题号提交任务。一次可填 1–100 个题号，接受 `NC330166` 和 `330166`，入库使用去重后的纯数字题号。
+
+```json
+{"platform":"nowcoder","scope":"problems","problem_ids":["NC330166","330164"],"refresh":false}
+```
+
+`scope` 默认 `problems`，`language` 默认 `zh-CN`。已有题面时默认跳过，`refresh: true` 可重新采集。服务读取公开题面和按题号搜索的目录页，保存题目、样例、原生难度及知识点；详情接口通过 `tags`、`native_tags` 和 `native_limits` 返回相应数据。牛客返回 HTTP 403 或 429 时，任务停止发出后续请求，任务结果的 `retry_after` 给出建议等待时间。已经保存的题面仍可在站内查看。
 
 ### 洛谷公开 P 题库
 

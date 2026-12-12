@@ -182,6 +182,47 @@ class ApiContractTests(unittest.IsolatedAsyncioTestCase):
             self.assertNotIn("note_md", data["items"][0])
             self.assertEqual((await (await client.get("/api/problems?page=2&page_size=1")).get_json())["items"], [])
 
+    async def test_admin_database_search_accepts_nowcoder_display_ids(self):
+        async with self.app.test_app():
+            client = self.app.test_client()
+            await self.account_login(client, role="admin")
+            db = await connect_db(self.db_path)
+            try:
+                await db.executemany(
+                    "INSERT INTO crawler_problems(platform,problem_id,problem_name,contest_id,"
+                    "problem_url,metadata_json,created_at,updated_at) "
+                    "VALUES(?,?,?,'','','{}','2026-01-01','2026-01-01')",
+                    [
+                        ("nowcoder", "330166", "Nowcoder Example"),
+                        ("nowcoder", "3301667", "Longer ID"),
+                        ("atcoder", "abc330166_a", "Another Platform"),
+                    ],
+                )
+                await db.commit()
+            finally:
+                await db.close()
+
+            cases = [
+                ("NC330166", "", {("nowcoder", "330166")}),
+                ("nc330166", "nowcoder", {("nowcoder", "330166")}),
+                ("NC330166", "atcoder", set()),
+                ("330166", "", {
+                    ("nowcoder", "330166"), ("nowcoder", "3301667"), ("atcoder", "abc330166_a"),
+                }),
+                ("Example", "", {("nowcoder", "330166")}),
+            ]
+            for query, platform, expected in cases:
+                with self.subTest(query=query, platform=platform):
+                    response = await client.get(
+                        "/api/admin/database/problems", query_string={"q": query, "platform": platform},
+                    )
+                    self.assertEqual(response.status_code, 200)
+                    data = await response.get_json()
+                    self.assertEqual(data["total"], len(expected))
+                    self.assertEqual(
+                        {(row["platform"], row["problem_id"]) for row in data["items"]}, expected,
+                    )
+
     async def test_sync_keeps_submission_evidence_without_learning_linkage_and_binding_keeps_archive(self):
         async with self.app.test_app():
             db = await connect_db(self.db_path)

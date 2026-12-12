@@ -137,7 +137,9 @@ watch(() => [route.query.platform, route.query.problem_id], load, { immediate: t
     <div v-if="detail" class="problem-overview">
       <div id="problem-meta" class="chips">
         <span class="chip">{{
-          { codeforces: 'Codeforces', atcoder: 'AtCoder', luogu: '洛谷' }[detail.platform] ||
+          { codeforces: 'Codeforces', atcoder: 'AtCoder', luogu: '洛谷', nowcoder: '牛客' }[
+            detail.platform
+          ] ||
           detail.platform
         }}</span>
         <span class="chip">{{ detail.problem_id }}</span>
@@ -163,7 +165,7 @@ watch(() => [route.query.platform, route.query.problem_id], load, { immediate: t
     </section>
     <template v-else-if="detail">
       <SecondaryProcessingPanel
-        v-if="detail.platform !== 'luogu'"
+        v-if="['codeforces', 'atcoder'].includes(detail.platform)"
         :key="`${detail.platform}:${detail.problem_id}`"
         :platform="detail.platform"
         :problem-id="detail.problem_id"
