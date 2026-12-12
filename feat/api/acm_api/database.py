@@ -81,6 +81,9 @@ async def connect_db(db_path):
         "CREATE TABLE IF NOT EXISTS challenges (id INTEGER PRIMARY KEY AUTOINCREMENT, month TEXT NOT NULL UNIQUE, title TEXT NOT NULL, target_count INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)"
     )
     await db.execute(
+        "CREATE TABLE IF NOT EXISTS member_platform_credentials (qq_id TEXT NOT NULL, platform TEXT NOT NULL, secret TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(qq_id, platform))"
+    )
+    await db.execute(
         "CREATE TABLE IF NOT EXISTS notification_preferences (qq_id TEXT PRIMARY KEY, inactive_days INTEGER NOT NULL DEFAULT 7, enabled INTEGER NOT NULL DEFAULT 0, last_notified_at INTEGER NOT NULL DEFAULT 0)"
     )
     await db.execute(

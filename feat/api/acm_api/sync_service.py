@@ -215,16 +215,33 @@ class SyncMixin:
                 failure=result,
             )
         return result
+    async def _member_crawler_config(self, platform, user):
+        """洛谷优先使用成员自备 Cookie，没有则回退到服务器级配置。"""
+        config = self._crawler_config()
+        if platform != "luogu":
+            return config
+        from .member_credentials import get_secret
+        try:
+            secret = await get_secret(self.db, str(user["qq_id"]), "luogu")
+        except Exception:
+            secret = ""
+        if secret:
+            merged = dict(config)
+            merged["luogu_cookie"] = secret
+            return merged
+        return config
 
     async def _fetch_platform_with_limit(self, platform, fetcher, session, user, start_timestamp):
+        platform_config = await self._member_crawler_config(platform, user)
+
         async def fetch():
             if platform == "codeforces":
-                return await fetcher(session, user, start_timestamp, self.db, self._crawler_config())
+                return await fetcher(session, user, start_timestamp, self.db, platform_config)
             async with isolated_connection(self.db) as connection:
                 guarded = BindingGuard(connection, user, platform)
                 await guarded.check()
                 if platform != "luogu":
-                    return await fetcher(session, user, start_timestamp, guarded, self._crawler_config())
+                    return await fetcher(session, user, start_timestamp, guarded, platform_config)
                 from .luogu_client import cooldown_error, load_request_state, save_request_state
                 await load_request_state(connection)
                 async with connection.execute("SELECT * FROM user_platform_sync_state WHERE user_qq_id=? AND platform='luogu'", (str(user["qq_id"]),)) as cursor:
@@ -243,7 +260,7 @@ class SyncMixin:
                                        code="luogu_retry_wait", retry_after=until-now, deferred=True,
                                        attention_required=state["consecutive_failures"] >= 3)
                 try:
-                    return await fetcher(session, user, start_timestamp, guarded, self._crawler_config())
+                    return await fetcher(session, user, start_timestamp, guarded, platform_config)
                 finally:
                     await save_request_state(connection)
         semaphore = self._platform_sync_semaphores.get(platform)

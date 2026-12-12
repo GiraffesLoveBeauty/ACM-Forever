@@ -3,6 +3,7 @@ import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { useRequests, auth, avatar, date, showError } from '../lib/api.js';
 import { compressAvatar } from '../lib/avatar.js';
 import OjBindings from '../components/OjBindings.vue';
+import BattleCard from '../components/BattleCard.vue';
 import AssignedTaskOverview from '../components/AssignedTaskOverview.vue';
 import ProblemDifficulty from '../components/ProblemDifficulty.vue';
 import ProblemTags from '../components/ProblemTags.vue';
@@ -224,6 +225,7 @@ onBeforeUnmount(() => {
         <small>{{ i === 0 ? '各平台已通过题目合计' : '已通过题目' }}</small>
       </div>
     </section>
+    <BattleCard :profile="profile" />
     <section class="personal-training" aria-labelledby="personal-training-heading">
       <div class="personal-section-heading">
         <h2 id="personal-training-heading">训练与题目</h2>
