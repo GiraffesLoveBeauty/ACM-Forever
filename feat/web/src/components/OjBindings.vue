@@ -4,6 +4,64 @@ import { useRequests, date } from '../lib/api.js';
 const props = defineProps({ bindings: { type: Array, default: () => [] } });
 const emit = defineEmits(['refresh']);
 const request = useRequests();
+
+// 各平台存放验证码的公开字段（与后端 binding_service 的提示保持一致）
+const VERIFICATION_FIELDS = {
+  codeforces: 'Codeforces 设置的 First name（名字）或 Organization（组织）',
+  atcoder: 'AtCoder 设置的 Affiliation（所属）',
+};
+const verificationField = computed(
+  () => VERIFICATION_FIELDS[selected.value?.platform] || '个人资料中可编辑的公开字段',
+);
+const cookie = ref('');
+function openCredential(binding) {
+  selected.value = binding;
+  mode.value = 'credential';
+  cookie.value = '';
+  error.value = '';
+  message.value = '';
+}
+async function saveCredential() {
+  if (busy.value || !selected.value) return;
+  busy.value = true;
+  error.value = '';
+  message.value = '';
+  try {
+    const data = await request(
+      '/me/bindings/' + selected.value.platform + '/credential',
+      { method: 'PUT', body: { cookie: cookie.value }, timeoutMs: 20000 },
+      'credential-write',
+    );
+    message.value = data.message || '已保存。';
+    cookie.value = '';
+    close();
+    emit('refresh');
+  } catch (e) {
+    error.value = e?.message || '保存失败';
+  } finally {
+    busy.value = false;
+  }
+}
+async function clearCredential(binding) {
+  if (busy.value) return;
+  if (!confirm(`清除已保存的 ${binding.label} Cookie？之后同步只能拿到题目列表。`)) return;
+  busy.value = true;
+  error.value = '';
+  message.value = '';
+  selected.value = binding;
+  try {
+    await request(
+      '/me/bindings/' + binding.platform + '/credential',
+      { method: 'DELETE' },
+      'credential-write',
+    );
+    emit('refresh');
+  } catch (e) {
+    error.value = e?.message || '清除失败';
+  } finally {
+    busy.value = false;
+  }
+}
 const platformIcons = {
   codeforces: new URL('../assets/oj/codeforces.ico', import.meta.url).href,
   atcoder: new URL('../assets/oj/atcoder.png', import.meta.url).href,
@@ -166,6 +224,13 @@ onBeforeUnmount(close);
             >
               已通过本人归属核验。
             </p>
+            <p v-if="binding.platform === 'luogu'" class="muted binding-footnote">
+              {{
+                binding.credential_set
+                  ? '已保存你的洛谷 Cookie，同步时会读取提交时间与难度。'
+                  : '洛谷需要你的 Cookie 才能读到提交时间与难度；不设置时只同步题目列表。'
+              }}
+            </p>
             <p v-if="!binding.self_service" class="muted binding-footnote">
               该平台的网页归属验证尚未开放，绑定或改绑请联系管理员。
             </p>
@@ -205,10 +270,52 @@ onBeforeUnmount(close);
             </button></template
           >
         </div>
+        <div v-if="binding.platform === 'luogu'" class="chips binding-actions">
+          <button class="btn" :disabled="busy" @click="openCredential(binding)">
+            {{ binding.credential_set ? '更新 Cookie' : '设置 Cookie' }}
+          </button>
+          <button
+            v-if="binding.credential_set"
+            class="btn"
+            :disabled="busy"
+            @click="clearCredential(binding)"
+          >
+            清除 Cookie
+          </button>
+        </div>
       </div>
     </div>
     <section
-      v-if="selected"
+      v-if="selected && mode === 'credential'"
+      class="card binding-operation"
+      aria-labelledby="binding-operation-heading"
+    >
+      <div class="binding-operation-heading">
+        <h3 id="binding-operation-heading">{{ selected.label }} · 同步 Cookie</h3>
+        <button class="btn" :disabled="busy" @click="close">取消</button>
+      </div>
+      <form class="credential-form" @submit.prevent="saveCredential">
+        <label>
+          洛谷 Cookie
+          <textarea
+            v-model.trim="cookie"
+            class="credential-input"
+            rows="4"
+            required
+            placeholder="__client_id=...; _uid=..."
+            spellcheck="false"
+          />
+        </label>
+        <button class="btn primary" :disabled="busy">{{ busy ? '保存中…' : '保存 Cookie' }}</button>
+      </form>
+      <p class="muted">
+        从浏览器开发者工具 → 网络 → 任意 luogu.com.cn 请求 → 请求头 Cookie 整行复制，需包含
+        <code>__client_id</code> 与 <code>_uid</code>。
+      </p>
+      <p class="muted">Cookie 等同于登录凭据，只用于同步你的洛谷记录。</p>
+    </section>
+    <section
+      v-if="selected && mode !== 'credential'"
       class="card binding-operation"
       aria-labelledby="binding-operation-heading"
     >
@@ -252,8 +359,7 @@ onBeforeUnmount(close);
         </form>
         <div v-if="challenge" class="binding-challenge">
           <p>
-            请将验证码 <code>{{ challenge.code }}</code> 保存到 Codeforces 设置的 First
-            name（名字）或 Organization（组织），然后确认验证。
+            请将验证码 <code>{{ challenge.code }}</code> 保存到 {{ verificationField }}，然后确认验证。
           </p>
           <p>
             目标账号：{{ challenge.account }} · 有效至
@@ -615,5 +721,33 @@ onBeforeUnmount(close);
   .binding-verification-form > label {
     flex-basis: auto;
   }
+}
+.credential-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin: 10px 0 6px;
+  align-items: flex-start;
+}
+.credential-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  font-size: 13px;
+  color: var(--gh-fg-muted, #566b6a);
+}
+.credential-input {
+  width: 100%;
+  min-height: 84px;
+  padding: 10px 12px;
+  border: 1px solid var(--gh-border, #d5dfda);
+  border-radius: 8px;
+  background: var(--gh-panel, #fffefa);
+  color: var(--gh-fg, #1d3738);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.5;
+  resize: vertical;
 }
 </style>

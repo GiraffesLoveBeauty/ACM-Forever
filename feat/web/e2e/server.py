@@ -1,5 +1,6 @@
 """Disposable localhost fixture: never loads production data, secrets or sync jobs."""
 import argparse
+import contextlib
 import asyncio
 import os
 from pathlib import Path
@@ -16,18 +17,28 @@ SYNC_CENTER_QQ_IDS = ("10000211", "10000212", "10000213")
 
 
 async def run(port):
-    with tempfile.TemporaryDirectory(prefix="acm-browser-tests-") as temporary:
+    with contextlib.ExitStack() as stack:
+        # E2E_DB 指定持久化库路径；不指定则每次用临时库（浏览器测试用）。
+        persistent_db = os.environ.get("E2E_DB")
+        if persistent_db:
+            database = Path(persistent_db).resolve()
+            database.parent.mkdir(parents=True, exist_ok=True)
+        else:
+            temporary = stack.enter_context(tempfile.TemporaryDirectory(prefix="acm-browser-tests-"))
+            database = Path(temporary) / "fixture.db"
         # Ignore inherited production configuration, including custom upload directories.
         for name in list(os.environ):
             if name.startswith("ACM_"):
                 del os.environ[name]
-        database = Path(temporary) / "fixture.db"
         os.environ.update({
             "ACM_DATABASE_PATH": str(database),
             "ACM_WEBUI_SECRET_KEY": secrets.token_hex(32),
             "ACM_BOOTSTRAP_ROOT_QQ_ID": "",
             "ACM_BOOTSTRAP_ROOT_PASSWORD": "",
             "ACM_ACCOUNT_CLOSURE_ENABLED": "true",
+            # 手动联调时可通过 E2E_* 传入洛谷登录态，验证带时间的记录同步。
+            "ACM_LUOGU_COOKIE": os.environ.get("E2E_LUOGU_COOKIE", ""),
+            "ACM_LUOGU_CSRF_TOKEN": os.environ.get("E2E_LUOGU_CSRF_TOKEN", ""),
         })
         from feat.api.acm_api.auth_service import hash_password
         from feat.api.acm_api.database import connect_db
@@ -40,6 +51,14 @@ async def run(port):
         db = await connect_db(database)
         try:
             now = int(time.time())
+            async with db.execute("SELECT COUNT(*) AS count FROM web_accounts") as cursor:
+                already_seeded = (await cursor.fetchone())["count"] > 0
+            if already_seeded:
+                # 持久化库已有数据：跳过种子，直接起服务。
+                config = Config()
+                config.bind = [f"127.0.0.1:{port}"]
+                await serve(create_app(), config)
+                return
             encoded = hash_password("Browser-fixture-only!2026")
             for qq, role in [("10000001", "member"), ("10000002", "member"), ("10000003", "admin"),
                              ("10000004", "member"), ("10000005", "member"),
@@ -60,6 +79,27 @@ async def run(port):
             await db.execute("UPDATE users SET cf_handle='TrainingFixture',real_name='训练测试姓名甲' WHERE qq_id='10000118'")
             await db.execute("UPDATE users SET luogu_id='81234' WHERE qq_id='10000118'")
             await db.execute("INSERT INTO submissions(user_qq_id,platform,problem_id,problem_name,submit_time) VALUES('10000118','luogu','P1001','洛谷训练合成题',0)")
+            # 合成近 120 天的 AC 记录，供个人中心「做题墙」演示与测试使用
+            demo_heatmap_rows = []
+            for index in range(48):
+                demo_platform = "codeforces" if index % 3 else "luogu"
+                demo_day_offset = (index * 5) % 120
+                demo_rating = 800 + (index % 7) * 200
+                demo_heatmap_rows.append(
+                    (
+                        "10000118",
+                        demo_platform,
+                        f"demo-{demo_platform[:2]}-{index:02d}",
+                        f"合成训练题 {index:02d}",
+                        str(demo_rating),
+                        now - demo_day_offset * 86400 - 3600,
+                    )
+                )
+            await db.executemany(
+                "INSERT INTO submissions(user_qq_id,platform,problem_id,problem_name,problem_rating,submit_time)"
+                " VALUES(?,?,?,?,?,?)",
+                demo_heatmap_rows,
+            )
             await db.execute("INSERT INTO user_platform_sync_state(user_qq_id,platform,binding_key,full_history_at,coverage_through_at,last_status,last_success_at) VALUES('10000118','codeforces','trainingfixture:1',?,?,'success',?)", (now, now, now))
             await db.execute("INSERT INTO submission_attempts(owner_qq_id,platform,external_submission_id,problem_id,verdict,submitted_at,created_at) VALUES('10000118','codeforces','fixture:801','cf_1A','OK',?,?)", (now-3600, now))
             for pid, name in [('cf_1A', '合成训练题一'), ('cf_2A', '合成训练题二')]:
@@ -101,10 +141,13 @@ async def run(port):
             await db.commit()
         finally:
             await db.close()
-        SyncEngine.start = AsyncMock()
-        SyncEngine.close = AsyncMock()
-        PracticeJobs.start = AsyncMock()
-        PracticeJobs.close = AsyncMock()
+        # 默认不启动真实同步引擎，避免浏览器测试联网；
+        # 手动联调时用 E2E_SYNC=1 启动，才能真正拉取 OJ 记录。
+        if os.environ.get("E2E_SYNC") != "1":
+            SyncEngine.start = AsyncMock()
+            SyncEngine.close = AsyncMock()
+            PracticeJobs.start = AsyncMock()
+            PracticeJobs.close = AsyncMock()
         config = Config()
         config.bind = [f"127.0.0.1:{port}"]
         config.accesslog = None
