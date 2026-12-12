@@ -99,9 +99,8 @@ async function load(nextPage = 1, fromRoute = false) {
       return;
     }
   }
-  const search = filters.q.trim();
   const params = new URLSearchParams({
-    q: filters.platform === 'nowcoder' ? search.replace(/^NC(?=[1-9][0-9]{0,8}$)/i, '') : search,
+    q: filters.q.trim(),
     platform: filters.platform,
     status: filters.status,
     page: String(nextPage),

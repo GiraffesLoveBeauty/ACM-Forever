@@ -86,6 +86,11 @@ NOWCODER_CATALOG = '''<div class="js-problem-list"><table><tbody>
 <tr data-problemid="330166"><td>NC330166</td><td>
 <a class="title" href="/acm/problem/330166">牛客合成题</a>
 <a class="tag-label" data-id="1277">数学</a></td><td>800</td></tr></tbody></table></div>'''.encode()
+NOWCODER_CLEARED_CATALOG = '''<div class="js-problem-list"><table><tbody>
+<tr><th>题号</th><th>标题</th><th>难度</th></tr>
+<tr data-problemid="330166"><td>NC330166</td><td>
+<a class="title" href="/acm/problem/330166">牛客合成题</a>
+</td><td>--</td></tr></tbody></table></div>'''.encode()
 NOWCODER_NO_MATCH = '''<div class="js-problem-list"><table>
 <tr><th>题号</th><th>标题</th><th>难度</th></tr>
 <tr><td>本题单暂未收录题目，<a href="/acm/problem/list">点击此处</a>查看题库全部题目</td></tr>
@@ -308,11 +313,45 @@ class ProblemSyncTests(unittest.IsolatedAsyncioTestCase):
                 refreshed = await self.submit(client, headers, **request_options, refresh=True)
             self.assertEqual(refreshed["status"], "completed")
             self.assertEqual(refreshed["result"]["metadata_count"], 0)
-            self.assertEqual((await (await detail()).get_json())["native_tags"], saved["native_tags"])
+            after_miss = await (await detail()).get_json()
+            for key in ("problem_rating", "tags", "native_tags"):
+                self.assertEqual(after_miss[key], saved[key])
+            self.assertEqual(
+                await self.query("SELECT problem_rating,tags FROM recommendations WHERE platform='nowcoder'"),
+                [{"problem_rating": "800", "tags": "数学"}],
+            )
             page = await client.get("/problem.html")
             self.assertIn("https://uploadfiles.nowcoder.com", page.headers["Content-Security-Policy"])
             home = await client.get("/home.html")
             self.assertNotIn("https://uploadfiles.nowcoder.com", home.headers["Content-Security-Policy"])
+
+    async def test_nowcoder_refresh_clears_difficulty_and_tags_when_catalog_matches(self):
+        options = {"platform": "nowcoder", "problem_ids": ["NC330166"]}
+        collector = self.app.task_manager.problem_sync._nowcoder
+        async with self.app.test_app():
+            client = self.app.test_client()
+            headers = await self.login(client)
+            with patch.object(collector, "download", side_effect=[NOWCODER_BODY, NOWCODER_CATALOG]):
+                initial = await self.submit(client, headers, **options)
+            self.assertEqual(initial["result"]["metadata_count"], 1)
+            with patch.object(collector, "download", side_effect=[NOWCODER_BODY, NOWCODER_CLEARED_CATALOG]):
+                refreshed = await self.submit(client, headers, **options, refresh=True)
+            self.assertEqual(refreshed["status"], "completed")
+            self.assertEqual(refreshed["result"]["metadata_count"], 1)
+
+            detail = await (await client.get("/api/problems/nowcoder/330166")).get_json()
+            self.assertIsNone(detail["problem_rating"])
+            self.assertEqual(detail["tags"], [])
+            self.assertEqual(detail["native_tags"], [])
+            self.assertEqual(len(detail["samples"]), 1)
+            listing = await (await client.get("/api/me/problems?platform=nowcoder")).get_json()
+            self.assertEqual(len(listing["items"]), 1)
+            self.assertIsNone(listing["items"][0]["problem_rating"])
+            self.assertEqual(listing["items"][0]["tags"], "")
+            self.assertEqual(
+                await self.query("SELECT problem_rating,tags FROM recommendations WHERE platform='nowcoder'"),
+                [{"problem_rating": None, "tags": ""}],
+            )
 
     async def test_nowcoder_access_limit_preserves_finished_records_and_stops_the_batch(self):
         async with self.app.test_app():

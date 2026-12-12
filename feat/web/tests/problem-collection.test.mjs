@@ -540,7 +540,7 @@ test('Nowcoder validation rejects empty, malformed, and oversized submissions', 
   }
 });
 
-test('admin Nowcoder filter recognizes NC numbers and links to the saved statement', async () => {
+test('admin problem search forwards Nowcoder display IDs and links to the saved statement', async () => {
   databaseRows = [
     {
       platform: 'nowcoder',
@@ -552,14 +552,14 @@ test('admin Nowcoder filter recognizes NC numbers and links to the saved stateme
       content_available: true,
     },
   ];
-  await page(
-    Problems,
-    '/admin.html?section=problems&view=collection&bank_platform=nowcoder&bank_q=NC330166',
-  );
-  const listing = calls.find((call) => call.url.startsWith('/api/admin/database/problems?'));
-  const query = new URL(listing.url, 'https://acm.invalid').searchParams;
-  assert.equal(query.get('platform'), 'nowcoder');
-  assert.equal(query.get('q'), '330166');
+  const url = '/admin.html?section=problems&view=collection&bank_q=NC330166';
+  for (const platform of ['', 'nowcoder']) {
+    await page(Problems, platform ? url + '&bank_platform=nowcoder' : url);
+    const listing = calls.findLast((call) => call.url.startsWith('/api/admin/database/problems?'));
+    const query = new URL(listing.url, 'https://acm.invalid').searchParams;
+    assert.equal(query.get('platform'), platform);
+    assert.equal(query.get('q'), 'NC330166');
+  }
   const content = textOf(mounted.root);
   assert.match(content, /NC330166/);
   assert.match(content, /牛客知识点/);

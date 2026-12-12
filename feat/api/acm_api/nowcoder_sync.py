@@ -111,8 +111,8 @@ class NowcoderSync:
                 catalog_item = next((row for row in listing if row["problem_id"] == pid), None)
                 if catalog_item is not None:
                     item.update(
-                        problem_rating=catalog_item.get("problem_rating"), tags=catalog_item.get("tags", []),
-                        nowcoder={**item.get("nowcoder", {}), **catalog_item.get("nowcoder", {})},
+                        problem_rating=catalog_item["problem_rating"], tags=catalog_item["tags"],
+                        nowcoder={**item["nowcoder"], **catalog_item["nowcoder"]},
                     )
                 await save_problem(db, item, content)
             except NowcoderAccessLimited as error:

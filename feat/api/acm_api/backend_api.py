@@ -2119,8 +2119,13 @@ async def api_database_problems():
         params.append(platform)
     if query_text:
         pattern = f"%{query_text}%"
-        conditions.append("(problem_id LIKE ? OR problem_name LIKE ? OR contest_id LIKE ?)")
+        search = "problem_id LIKE ? OR problem_name LIKE ? OR contest_id LIKE ?"
         params.extend([pattern, pattern, pattern])
+        nowcoder_id = re.fullmatch(r"NC([1-9][0-9]{0,8})", query_text, re.IGNORECASE)
+        if nowcoder_id and platform in {"", "nowcoder"}:
+            search += " OR (platform='nowcoder' AND problem_id=?)"
+            params.append(nowcoder_id[1])
+        conditions.append(f"({search})")
     if status == "collected":
         conditions.append(has_content)
     elif status == "pending":
