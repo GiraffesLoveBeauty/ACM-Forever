@@ -45,6 +45,9 @@ def merge_metadata(old, metadata):
             else:
                 merged[key] = value
             continue
+        if key == "nowcoder" and metadata.get("platform") == "nowcoder":
+            merged[key] = {**merged.get(key, {}), **value}
+            continue
         if key == "problem_rating" and metadata.get("difficulty_missing") is True:
             merged[key] = None
         elif (key == "problem_rating" and value is None) or (key == "tags" and not value):

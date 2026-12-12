@@ -3,6 +3,7 @@ import { computed, reactive, ref, watch } from 'vue';
 import { useProblemCollection } from '../lib/problem-collection.js';
 import { luoguCollection } from '../lib/luogu-problems.js';
 import { collectionTime } from '../lib/problem-filters.js';
+import { platformName } from '../lib/training-tasks.js';
 import ProblemRangeFilters from './ProblemRangeFilters.vue';
 import ProblemSyncSchedule from './ProblemSyncSchedule.vue';
 import ProblemDatabaseBrowser from './ProblemDatabaseBrowser.vue';
@@ -43,6 +44,7 @@ const form = reactive({
 const full = computed(() => form.scope === 'platform');
 const cf = computed(() => form.platform === 'codeforces');
 const luogu = computed(() => form.platform === 'luogu');
+const nowcoder = computed(() => form.platform === 'nowcoder');
 watch(
   () => form.platform,
   (platform, previous) => {
@@ -52,7 +54,9 @@ watch(
       end_at: '',
       time_basis: platform === 'luogu' ? 'first_seen' : 'contest',
     });
-    if (platform === 'luogu')
+    if (platform === 'nowcoder')
+      Object.assign(form, { scope: 'problems', problem_ids: '', refresh: false });
+    else if (platform === 'luogu')
       Object.assign(form, {
         scope: 'problems',
         language: 'zh-CN',
@@ -60,7 +64,7 @@ watch(
         batch_size: 50,
         problem_ids: '',
       });
-    else if (previous === 'luogu')
+    else if (previous === 'luogu' || previous === 'nowcoder')
       Object.assign(form, {
         scope: 'contest',
         language: 'en',
@@ -74,10 +78,30 @@ watch(cf, (value) => {
   if (value) form.language = 'en';
 });
 const active = computed(() => task.value && ['queued', 'running'].includes(task.value.status));
+
+function nowcoderPayload() {
+  const ids = form.problem_ids
+    .trim()
+    .split(/[\s,，]+/)
+    .filter(Boolean);
+  if (!ids.length || ids.length > 100) throw Error('请填写 1–100 个牛客题号。');
+  if (ids.some((id) => !/^(?:NC)?[1-9][0-9]{0,8}$/i.test(id)))
+    throw Error('请输入 NC 加正整数或纯数字题号，例如 NC330166；不要填写链接。');
+  return {
+    platform: 'nowcoder',
+    scope: 'problems',
+    problem_ids: [...new Set(ids.map((id) => id.replace(/^NC/i, '')))],
+    refresh: form.refresh,
+  };
+}
+
 async function submit() {
-  if (luogu.value) {
+  if (luogu.value || nowcoder.value) {
     try {
-      await collectionSubmit({ ...luoguCollection(form), ...collectionTime(form) });
+      const payload = nowcoder.value
+        ? nowcoderPayload()
+        : { ...luoguCollection(form), ...collectionTime(form) };
+      await collectionSubmit(payload);
     } catch (cause) {
       message.value = cause.message;
     }
@@ -139,17 +163,8 @@ async function submit() {
       </div>
       <div class="chips">
         <span v-for="row in database?.platforms || []" :key="row.platform" class="chip"
-          >{{
-            row.platform === 'codeforces'
-              ? 'Codeforces'
-              : row.platform === 'atcoder'
-                ? 'AtCoder'
-                : row.platform === 'luogu'
-                  ? '洛谷'
-                  : row.platform
-          }}
-          · 目录 {{ row.total }} 题 · 已采集 {{ row.collected }} 题 · 失败 {{ row.failed }} 题 ·
-          样例 {{ row.samples }} 组</span
+          >{{ platformName(row.platform) }} · 目录 {{ row.total }} 题 · 已采集
+          {{ row.collected }} 题 · 失败 {{ row.failed }} 题 · 样例 {{ row.samples }} 组</span
         >
       </div>
     </div>
@@ -158,7 +173,7 @@ async function submit() {
     <div class="admin-section-heading">
       <div>
         <h2 id="problem-sync-heading">拉取题目</h2>
-        <p>从公开比赛或洛谷 P 题库采集题面与样例。</p>
+        <p>从公开比赛、洛谷 P 题库或牛客竞赛题库采集题面与样例。</p>
       </div>
       <RouterLink class="admin-jump" to="/admin.html?section=sync-center&tab=queue">
         查看任务队列 →
@@ -173,9 +188,10 @@ async function submit() {
                 <option value="atcoder">AtCoder</option>
                 <option value="codeforces">Codeforces</option>
                 <option value="luogu">洛谷 · 公开 P 题库</option>
+                <option value="nowcoder">牛客 · 竞赛题库</option>
               </select></label
             >
-            <label
+            <label v-if="!nowcoder"
               >拉取范围<select id="sync-scope" v-model="form.scope">
                 <template v-if="luogu"
                   ><option value="problems">指定 P 题号</option>
@@ -188,7 +204,7 @@ async function submit() {
                 >
               </select></label
             >
-            <label
+            <label v-if="!nowcoder"
               >题面语言<select id="sync-language" v-model="form.language" :disabled="cf || luogu">
                 <option v-if="luogu" value="zh-CN">中文优先</option>
                 <template v-else
@@ -197,7 +213,7 @@ async function submit() {
                 >
               </select></label
             >
-            <label v-if="full || (luogu && form.scope === 'catalog')"
+            <label v-if="!nowcoder && (full || (luogu && form.scope === 'catalog'))"
               >每批处理题数<input
                 id="sync-batch-size"
                 v-model.number="form.batch_size"
@@ -207,7 +223,7 @@ async function submit() {
                 step="1"
                 required
             /></label>
-            <label v-else-if="!luogu"
+            <label v-else-if="!luogu && !nowcoder"
               >最多拉取题数<input
                 id="sync-limit"
                 v-model.number="form.limit"
@@ -217,7 +233,7 @@ async function submit() {
                 step="1"
                 required
             /></label>
-            <label v-if="!full && !luogu"
+            <label v-if="!full && !luogu && !nowcoder"
               >比赛 ID<input
                 id="sync-contest"
                 v-model.trim="form.contest_id"
@@ -230,7 +246,16 @@ async function submit() {
                 cf ? '普通公开比赛 ID，暂不支持 Gym。' : '填写 AtCoder 比赛 ID。'
               }}</small></label
             >
-            <label v-if="!full && (!luogu || form.scope === 'problems')"
+            <label v-if="nowcoder"
+              >指定牛客题号<input
+                id="sync-problems"
+                v-model="form.problem_ids"
+                required
+                maxlength="1600"
+                placeholder="例如 NC330166, 330164"
+              /><small>填写 1–100 个公开竞赛题库题号，用逗号或空格分隔。</small></label
+            >
+            <label v-else-if="!full && (!luogu || form.scope === 'problems')"
               >{{ luogu ? '指定 P 题号（必填）' : '指定题号（选填）'
               }}<input
                 id="sync-problems"
@@ -246,14 +271,14 @@ async function submit() {
                   : '多个题号用逗号或空格分隔；留空时按比赛题序拉取。'
               }}</small></label
             >
-            <label v-if="full"
+            <label v-if="full && !nowcoder"
               >同步时间范围<select id="sync-range" v-model="form.range_mode">
                 <option value="all">全部</option>
                 <option value="time">自由选择时间范围</option>
               </select></label
             >
             <ProblemRangeFilters
-              v-if="full && form.range_mode === 'time'"
+              v-if="full && !nowcoder && form.range_mode === 'time'"
               :filters="form"
               collection
               @change="Object.assign(form, $event)"
@@ -276,9 +301,11 @@ async function submit() {
                         : full
                           ? '同步目录并补全题面'
                           : '采集指定题目'
-                      : full
-                        ? '拉取该平台全部题目'
-                        : '开始拉取'
+                      : nowcoder
+                        ? '采集指定题目'
+                        : full
+                          ? '拉取该平台全部题目'
+                          : '开始拉取'
               }}
             </button>
           </div>
@@ -286,15 +313,17 @@ async function submit() {
       </form>
       <p class="admin-form-note">
         {{
-          luogu
-            ? form.scope === 'problems'
-              ? '匿名采集指定 P 题目，保留原生难度和标签；默认跳过已有题面。'
-              : form.scope === 'catalog'
-                ? '只同步题目目录及原生分类，不拉取正文。目录同步可能持续较长时间。'
-                : '先同步公开 P 题目录，再分批补全全部题面、原生标签、难度和样例，不调用 AI。每批题数不是总量上限；受限或中断会显示剩余数量。'
-            : full
-              ? '先导入公开题目目录，再自动逐批拉取全部题面与样例；每批题数不是总数量上限。全量采集可能持续数小时，默认跳过已采集题目，再次运行可继续未完成题目。'
-              : '默认跳过已采集题目。题数为本次上限；离开页面后后台任务继续执行。'
+          nowcoder
+            ? '匿名采集指定牛客竞赛题目，默认跳过已有题面。'
+            : luogu
+              ? form.scope === 'problems'
+                ? '匿名采集指定 P 题目，保留原生难度和标签；默认跳过已有题面。'
+                : form.scope === 'catalog'
+                  ? '只同步题目目录及原生分类，不拉取正文。目录同步可能持续较长时间。'
+                  : '先同步公开 P 题目录，再分批补全全部题面、原生标签、难度和样例，不调用 AI。每批题数不是总量上限；受限或中断会显示剩余数量。'
+              : full
+                ? '先导入公开题目目录，再自动逐批拉取全部题面与样例；每批题数不是总数量上限。全量采集可能持续数小时，默认跳过已采集题目，再次运行可继续未完成题目。'
+                : '默认跳过已采集题目。题数为本次上限；离开页面后后台任务继续执行。'
         }}
       </p>
       <p v-if="message" role="status" aria-live="polite">{{ message }}</p>

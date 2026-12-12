@@ -9,6 +9,7 @@ import ProblemTags from './ProblemTags.vue';
 import LuoguFilters from './LuoguFilters.vue';
 import { nativeParams, nativeFilters } from '../lib/luogu-problems.js';
 import { rangeFilters, rangeParams, timeLabel } from '../lib/problem-filters.js';
+import { platformName } from '../lib/training-tasks.js';
 import ProblemRangeFilters from './ProblemRangeFilters.vue';
 import AdminProblemProcessing from './AdminProblemProcessing.vue';
 
@@ -60,8 +61,10 @@ const rows = ref([]),
   error = ref('');
 const pageSize = 20;
 
-function platformName(value) {
-  return { codeforces: 'Codeforces', atcoder: 'AtCoder', luogu: '洛谷' }[value] || value;
+function displayProblemId(row) {
+  return row.platform === 'nowcoder' && /^[1-9][0-9]{0,8}$/.test(row.problem_id)
+    ? 'NC' + row.problem_id
+    : row.problem_id;
 }
 function statusName(row) {
   if (row.last_fetch_status === 'failed')
@@ -96,8 +99,9 @@ async function load(nextPage = 1, fromRoute = false) {
       return;
     }
   }
+  const search = filters.q.trim();
   const params = new URLSearchParams({
-    q: filters.q.trim(),
+    q: filters.platform === 'nowcoder' ? search.replace(/^NC(?=[1-9][0-9]{0,8}$)/i, '') : search,
     platform: filters.platform,
     status: filters.status,
     page: String(nextPage),
@@ -155,8 +159,11 @@ function toggleTag(id) {
   load(1);
 }
 function openProcessing(row, action) {
-  if (row.platform === 'luogu') return;
+  if (!supportsProcessing(row.platform)) return;
   active.value = { ...row, action };
+}
+function supportsProcessing(platform) {
+  return ['atcoder', 'codeforces'].includes(platform);
 }
 function closeProcessing() {
   active.value = null;
@@ -178,7 +185,9 @@ watch(
         .filter(([key]) => key.startsWith('bank_'))
         .map(([key, value]) => [key.slice(5), value]),
     );
-    const platform = ['atcoder', 'codeforces', 'luogu'].includes(raw.platform) ? raw.platform : '';
+    const platform = ['atcoder', 'codeforces', 'luogu', 'nowcoder'].includes(raw.platform)
+      ? raw.platform
+      : '';
     restoringFilters = true;
     Object.assign(
       filters,
@@ -232,6 +241,7 @@ onMounted(() => {
             <option value="codeforces">Codeforces</option>
             <option value="atcoder">AtCoder</option>
             <option value="luogu">洛谷</option>
+            <option value="nowcoder">牛客</option>
           </select></label
         ><label
           ><span>题面状态</span
@@ -257,7 +267,10 @@ onMounted(() => {
           <button class="btn" type="button" @click="reset">重置</button>
         </div>
       </form>
-      <div v-if="filters.platform !== 'luogu' && facets.length" class="admin-label-filter">
+      <div
+        v-if="(!filters.platform || supportsProcessing(filters.platform)) && facets.length"
+        class="admin-label-filter"
+      >
         <label
           >按最终算法标签筛选
           <input
@@ -313,11 +326,12 @@ onMounted(() => {
             <tr v-for="row in rows" :key="`${row.platform}-${row.problem_id}`">
               <td>{{ platformName(row.platform) }}</td>
               <td>
-                <code>{{ row.problem_id }}</code>
+                <code>{{ displayProblemId(row) }}</code>
               </td>
               <td class="problem-database-title">
                 <b>{{ row.problem_name || '未命名题目' }}</b>
                 <small v-if="row.platform === 'luogu'">公开 P 题库 · 独立题目</small>
+                <small v-else-if="row.platform === 'nowcoder'">牛客竞赛题库</small>
                 <small v-else
                   >比赛 {{ row.contest_id || '—' }} · 题序 {{ row.problem_index || '—' }}</small
                 >
@@ -331,11 +345,13 @@ onMounted(() => {
                 <small>{{
                   row.platform === 'luogu'
                     ? '洛谷原生标签 · 随源站同步'
-                    : row.has_secondary
-                      ? row.manual_history_count
-                        ? '含人工历史 · 最终有效标签'
-                        : '自动标签 · 未人工确认'
-                      : '爬虫原始标签 · 尚未二次处理'
+                    : row.platform === 'nowcoder'
+                      ? '牛客知识点 · 随源站同步'
+                      : row.has_secondary
+                        ? row.manual_history_count
+                          ? '含人工历史 · 最终有效标签'
+                          : '自动标签 · 未人工确认'
+                        : '爬虫原始标签 · 尚未二次处理'
                 }}</small>
               </td>
               <td>
@@ -360,27 +376,11 @@ onMounted(() => {
               </td>
               <td>
                 <div class="problem-processing-actions">
-                  <button
-                    v-if="row.platform !== 'luogu'"
-                    class="btn"
-                    @click="openProcessing(row, 'translation')"
-                  >
-                    AI 翻译
-                  </button>
-                  <button
-                    v-if="row.platform !== 'luogu'"
-                    class="btn"
-                    @click="openProcessing(row, 'annotation')"
-                  >
-                    AI 标签
-                  </button>
-                  <button
-                    v-if="row.platform !== 'luogu'"
-                    class="btn"
-                    @click="openProcessing(row, 'manual')"
-                  >
-                    人工标签
-                  </button>
+                  <template v-if="supportsProcessing(row.platform)">
+                    <button class="btn" @click="openProcessing(row, 'translation')">AI 翻译</button>
+                    <button class="btn" @click="openProcessing(row, 'annotation')">AI 标签</button>
+                    <button class="btn" @click="openProcessing(row, 'manual')">人工标签</button>
+                  </template>
                   <RouterLink
                     class="btn"
                     :to="{

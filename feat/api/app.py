@@ -383,7 +383,10 @@ def create_app(*, daily_problem_sync=False, member_sync=False, training_sync=Fal
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
-        problem_images = " https://*.codeforces.com https://codeforces.com https://img.atcoder.jp https://atcoder.jp https://www.luogu.com.cn https://cdn.luogu.com.cn" if request.path == "/problem.html" else ""
+        problem_images = (
+            " https://*.codeforces.com https://codeforces.com https://img.atcoder.jp https://atcoder.jp"
+            " https://www.luogu.com.cn https://cdn.luogu.com.cn https://uploadfiles.nowcoder.com"
+        ) if request.path == "/problem.html" else ""
         response.headers.setdefault(
             "Content-Security-Policy",
             "default-src 'self'; base-uri 'self'; object-src 'none'; "

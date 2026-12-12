@@ -2001,6 +2001,10 @@ async def _problem_detail(platform, problem_id):
             await attach_classifications(db, [detail])
             detail["statement_markdown"] = native.get("luogu", {}).get("markdown")
             detail["native_limits"] = native.get("luogu", {}).get("limits")
+        if platform == "nowcoder":
+            metadata = native.get("nowcoder", {})
+            detail["native_tags"] = metadata.get("native_tags", [])
+            detail["native_limits"] = metadata.get("limits")
         has_pdf = bool(detail.pop("has_pdf", False))
         detail["statement_format"] = "pdf" if has_pdf else "html" if detail["statement_html"] else "text" if detail["statement_text"] else None
         detail["content_available"] = bool(has_pdf or detail["statement_html"] or detail["statement_text"])
