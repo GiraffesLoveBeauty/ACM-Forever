@@ -231,8 +231,9 @@ onMounted(load);
 </script>
 <template>
   <div class="wiki-admin-categories">
-    <div class="wiki-taxonomy-layout">
+    <div class="wiki-taxonomy-layout" :class="{ 'is-empty': state && !tops.length }">
       <WikiCategoryNav
+        v-if="!state || tops.length"
         :categories="state?.categories || []"
         :active-id="selected?.id"
         management
@@ -240,16 +241,8 @@ onMounted(load);
         @select="select"
       />
       <section class="wiki-taxonomy-content" :aria-busy="busy">
-        <nav class="wiki-breadcrumb" aria-label="分类管理面包屑">
-          <span>管理后台</span><span>/</span><RouterLink to="/wiki.html">Wiki</RouterLink
-          ><span>/</span><span aria-current="page">分类管理</span>
-        </nav>
         <header class="wiki-section-heading wiki-page-heading">
-          <div>
-            <span class="wiki-kicker">管理后台 / WIKI</span>
-            <h1>分类管理</h1>
-            <p>大类决定左侧导航，小类决定内容分组。保存后同步更新阅读页面。</p>
-          </div>
+          <h2>分类管理</h2>
           <button class="btn primary" :disabled="busy" @click="create()">＋ 新建大类</button>
         </header>
         <div v-if="notice" class="wiki-notice" role="status">

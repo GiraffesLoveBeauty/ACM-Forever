@@ -19,30 +19,10 @@
 .training-tasks h3 {
   font-size: 16px;
 }
-.tt-hero {
-  padding: 28px;
-  background: var(--hero-bg, #20271f);
-  color: var(--hero-text, #f5f8f0);
-  border-bottom: 3px solid var(--accent, #e4f32f);
-  display: flex;
-  gap: 20px;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.tt-hero p {
-  color: var(--hero-muted, #bdc7b7);
-  margin-top: 8px;
-}
 .tt-kicker {
   font: 11px/1.7 var(--font-data, monospace);
   letter-spacing: 1px;
   opacity: 0.8;
-}
-.tt-hero-mark {
-  font: 24px var(--font-data, monospace);
-  color: var(--accent, #e4f32f);
-  white-space: nowrap;
 }
 .tt-panel {
   padding: 22px;
@@ -463,18 +443,6 @@ html.theme-ink .training-tasks {
   display: block;
   background: light-dark(#256649, #8dd4a9);
 }
-.tt-task-cards {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 16px;
-}
-.tt-task-card {
-  display: grid;
-  gap: 14px;
-}
-.tt-task-card .btn {
-  justify-self: start;
-}
 .tt-description {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -540,9 +508,7 @@ html.theme-ink .training-tasks {
   .tt-stats {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .tt-task-cards {
-    grid-template-columns: 1fr;
-  }
+
   .tt-problem {
     flex-wrap: wrap;
   }
@@ -550,12 +516,6 @@ html.theme-ink .training-tasks {
     width: 100%;
     justify-content: flex-start;
     padding-left: 44px;
-  }
-  .tt-hero {
-    padding: 22px;
-  }
-  .tt-hero h1 {
-    font-size: 25px;
   }
 }
 @media (max-width: 520px) {
@@ -576,13 +536,6 @@ html.theme-ink .training-tasks {
   }
   .tt-steps b {
     margin-right: 4px;
-  }
-  .tt-hero {
-    padding: 20px 16px;
-    gap: 12px;
-  }
-  .tt-hero-mark {
-    font-size: 17px;
   }
   .tt-problem {
     padding: 12px;
@@ -616,5 +569,290 @@ html.theme-ink .training-tasks {
   .training-tasks * {
     scroll-behavior: auto !important;
     transition: none !important;
+  }
+}
+
+.member-training-tasks {
+  padding-top: 0;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
+}
+:is(.member-training-tasks, .admin-module .training-tasks)
+  :is(.tt-panel, .tt-stat, .tt-table-wrap, .tt-empty, .tt-filter) {
+  border: 1px solid var(--gh-border);
+  border-radius: 10px;
+  background: var(--gh-panel);
+}
+.admin-module .training-tasks .tt-filter {
+  padding: 16px;
+}
+.member-training-tasks .tt-empty {
+  padding: clamp(48px, 8vw, 92px) 20px;
+  line-height: 1.8;
+}
+
+.member-training-tasks {
+  container: training / inline-size;
+  gap: 20px;
+}
+.tt-summit {
+  border-radius: 16px;
+  padding: 30px clamp(22px, 4cqw, 48px);
+  background: #164948 url('./assets/summit.svg') right bottom / auto 100% no-repeat;
+  color: #fff;
+}
+.tt-overline {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font: 600 11px/1.6 monospace;
+  letter-spacing: 0.16em;
+  color: #abdfcd;
+}
+.tt-overline span {
+  height: 2px;
+  width: 22px;
+  background: #f9c270;
+}
+.tt-summit h1 {
+  color: inherit;
+  font-size: clamp(28px, 4cqw, 38px);
+  margin: 10px 0;
+  letter-spacing: 0.025em;
+  line-height: 1.3;
+}
+.tt-summit p {
+  font-size: 14px;
+  color: #d4e8e1;
+}
+.tt-summit b {
+  font: 700 21px monospace;
+  color: #ffe09b;
+}
+.member-training-tasks .workspace-tabs {
+  align-items: center;
+  margin: 6px 0 -20px;
+  background: var(--gh-panel);
+  border: 1px solid var(--gh-border);
+  border-radius: 14px 14px 0 0;
+  padding: 0 26px;
+}
+.member-training-tasks .workspace-tabs button {
+  padding: 0 2px;
+  height: 62px;
+  font-size: 15px;
+}
+.member-training-tasks .workspace-tabs small {
+  margin-left: 8px;
+  background: color-mix(in srgb, var(--gh-link) 10%, transparent);
+  padding: 2px 8px;
+  border-radius: 15px;
+  font-size: 12px;
+}
+.member-training-tasks .workspace-tabs > span {
+  margin-left: auto;
+  color: var(--gh-fg-muted);
+  font-size: 12px;
+}
+.tt-task-cards,
+.member-training-tasks .workspace-tabs + .tt-empty {
+  background: var(--gh-panel);
+  border: 1px solid var(--gh-border);
+  border-top: 0;
+  border-radius: 0 0 14px 14px;
+}
+.tt-task-card {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 60px minmax(0, 1fr) minmax(92px, 13%) 190px auto;
+  gap: 20px;
+  padding: 24px 28px;
+  position: relative;
+}
+.tt-task-card + .tt-task-card {
+  border-top: 1px solid var(--gh-border);
+}
+.tt-task-card:is(:hover, :focus-within) {
+  background: color-mix(in srgb, var(--gh-link) 4%, transparent);
+}
+.tt-dial {
+  position: relative;
+  color: var(--gh-link);
+  display: grid;
+  place-items: center;
+  width: 56px;
+}
+.tt-dial svg {
+  width: 100%;
+}
+.tt-dial b {
+  font: 700 14px monospace;
+  position: absolute;
+}
+.tt-dial.complete b {
+  display: none;
+}
+.tt-dial.complete,
+.tt-result .finished {
+  color: light-dark(#218054, #72d99f);
+}
+.tt-dial.complete {
+  border-radius: 100%;
+  background: color-mix(in srgb, currentColor 7%, transparent);
+}
+.tt-info,
+.tt-result,
+.tt-schedule {
+  display: grid;
+  gap: 7px;
+  line-height: 1.5;
+}
+.tt-task-card h2 {
+  font-size: 18px;
+  line-height: 1.4;
+}
+.tt-identity,
+.tt-info p,
+.tt-result span,
+.tt-schedule span {
+  font-size: 12px;
+  color: var(--gh-fg-muted);
+}
+.tt-identity {
+  letter-spacing: 0.03em;
+}
+.tt-identity span {
+  margin: 0 4px;
+}
+.tt-schedule,
+.tt-result {
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.tt-result strong {
+  font-size: 16px;
+}
+.tt-task-card .tt-open {
+  text-decoration: none;
+  color: var(--gh-link);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 13px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gh-link) 9%, transparent);
+}
+.tt-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.tt-task-card:hover .tt-open {
+  background: color-mix(in srgb, var(--gh-link) 16%, transparent);
+}
+.training-tasks .tt-tag {
+  border-radius: 16px;
+  padding-inline: 10px;
+}
+.tt-roster .tt-progress {
+  max-width: 110px;
+  border-radius: 6px;
+  overflow: hidden;
+  margin-top: 7px;
+}
+.tt-roster .tt-progress span,
+.member-training-tasks .tt-progress span {
+  background: var(--gh-link);
+}
+.tt-roster .tt-title-button {
+  font-weight: 650;
+  font-size: 15px;
+  text-decoration: none;
+}
+.tt-roster .tt-table td {
+  padding: 20px;
+}
+.tt-roster .tt-table th {
+  padding: 16px 20px;
+}
+.tt-filter label:first-child {
+  flex: 1;
+}
+@container training (max-width:950px) {
+  .tt-summit {
+    background-size: 78% auto;
+  }
+  .tt-task-card {
+    grid-template-columns: 52px minmax(0, 1fr) auto;
+    gap: 14px 18px;
+    padding: 20px;
+  }
+  .tt-dial {
+    width: 50px;
+  }
+  .tt-schedule {
+    grid-column: 2;
+    gap: 3px;
+  }
+  .tt-result,
+  .tt-open {
+    justify-self: end;
+    text-align: right;
+  }
+}
+@container training (max-width:600px) {
+  .tt-summit {
+    background-size: 86% auto;
+    padding: 22px 18px 42px;
+  }
+  .tt-overline {
+    font-size: 9px;
+  }
+  .member-training-tasks .workspace-tabs {
+    margin-bottom: -20px;
+    padding-inline: 16px;
+    gap: clamp(8px, 4cqw, 18px);
+  }
+  .member-training-tasks .workspace-tabs button {
+    font-size: 14px;
+    height: 52px;
+  }
+  .member-training-tasks .workspace-tabs > span {
+    font-size: 11px;
+  }
+  .tt-task-card {
+    grid-template-columns: minmax(0, 1fr) auto;
+    padding: 18px 14px;
+    gap: 14px 8px;
+  }
+  .tt-dial {
+    grid-area: 1/2;
+    justify-self: end;
+    width: 44px;
+  }
+  .tt-dial b {
+    font-size: 12px;
+  }
+  .tt-task-card h2 {
+    font-size: 16px;
+  }
+  .tt-result {
+    grid-area: 2/1;
+    display: flex;
+    align-items: center;
+    justify-self: start;
+  }
+  .tt-result strong {
+    font-size: 14px;
+  }
+  .tt-schedule {
+    grid-area: 3/1;
+    font-size: 12px;
+  }
+  .tt-open {
+    grid-area: 3/2;
+  }
+  .tt-task-card .tt-open {
+    padding: 8px;
+    font-size: 12px;
   }
 }
