@@ -104,16 +104,17 @@ class NowcoderSync:
             rows, last_page, total = parse_catalog_batch(raw, page)
             if page > 1 and total != progress["metadata_total"]:
                 raise ValueError("牛客目录题目总数发生变化，请重新拉取以核对完整目录")
-            batch = [row for row in rows if row["problem_id"] not in catalog]
-            if not batch:
-                raise ValueError(f"牛客目录第 {page} 页为空或与已读取页面重复")
-            await save_metadata_batch(db, batch)
-            catalog.update((row["problem_id"], row) for row in batch)
+            for row in rows:
+                pid = row["problem_id"]
+                if pid in catalog:
+                    raise ValueError(f"牛客目录第 {page} 页出现跨页重复题号 NC{pid}，目录不完整，请重新拉取")
+            await save_metadata_batch(db, rows)
+            catalog.update((row["problem_id"], row) for row in rows)
             result.update(catalog_pages=page, metadata_count=len(catalog), discovered_count=len(catalog))
             progress.update(catalog_page=page, catalog_pages=last_page, metadata_done=len(catalog), metadata_total=total)
             if page == last_page:
                 if len(catalog) != total:
-                    raise ValueError("牛客目录存在跨页重复题号，请重新拉取以核对完整目录")
+                    raise ValueError("牛客目录实际题数与声明总数不符，请重新拉取以核对完整目录")
                 result["catalog_complete"] = True
                 return list(catalog.values())
             page += 1

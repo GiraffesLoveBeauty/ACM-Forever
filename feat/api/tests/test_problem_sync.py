@@ -463,6 +463,28 @@ class ProblemSyncTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(len(await self.query("SELECT 1 FROM crawler_problems WHERE last_fetch_status='never'")), 50)
             self.assertEqual(task["result"]["retry_after"], 60)
 
+    async def test_nowcoder_platform_stops_on_one_cross_page_duplicate(self):
+        collector = self.app.task_manager.problem_sync._nowcoder
+        pages = [nowcoder_catalog_page(page, 250) for page in range(1, 6)]
+        # Only the last row of page 2 overlaps page 1.
+        pages[1] = pages[1].replace(b"330067", b"330166")
+        async with self.app.test_app():
+            client = self.app.test_client()
+            headers = await self.login(client)
+            with patch.object(collector, "download", side_effect=pages) as fetch:
+                task = await self.submit_platform(client, headers, platform="nowcoder")
+            self.assertEqual([call.kwargs["params"]["page"] for call in fetch.await_args_list], [1, 2])
+            self.assertEqual(task["status"], "partial")
+            result = task["result"]
+            self.assertFalse(result["catalog_complete"])
+            self.assertIn("跨页重复", result["error"])
+            self.assertIn("NC330166", result["error"])
+            self.assertEqual(result["catalog_pages"], 1)
+            self.assertEqual(result["metadata_count"], 50)
+            self.assertEqual(task["progress"]["catalog_page"], 1)
+            self.assertEqual(len(await self.query("SELECT 1 FROM crawler_problems")), 50)
+            self.assertEqual(len(await self.query("SELECT 1 FROM recommendations")), 50)
+
     async def test_nowcoder_platform_resumes_unfinished_and_failed_problems(self):
         collector = self.app.task_manager.problem_sync._nowcoder
         catalog = nowcoder_catalog_page(1, 3)
