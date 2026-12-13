@@ -537,6 +537,24 @@ test('Nowcoder full catalog omits individual IDs, refresh, time filters and tota
   });
 });
 
+const queuedNowcoder = (scope) => ({
+  id: 'problem-1',
+  kind: '题目采集',
+  platform: 'nowcoder',
+  status: 'queued',
+  started_at: null,
+  finished_at: null,
+  result: { scope },
+  progress: { done: 0, total: 0 },
+});
+
+test('Nowcoder queued individual collection shows the selected problem scope', async () => {
+  jobs = [queuedNowcoder('problems')];
+  await page();
+  assert.match(textOf(mounted.root), /牛客\s*·\s*指定题号\s*·\s*等待拉取/);
+  assert.match(textOf(mounted.root), /正在准备采集指定题目/);
+});
+
 test('Nowcoder full collection shows catalog pagination and interrupted progress', async () => {
   const task = running({
     platform: 'nowcoder',
@@ -549,7 +567,7 @@ test('Nowcoder full collection shows catalog pagination and interrupted progress
       metadata_total: 14928,
     },
   });
-  jobs = [{ ...task, status: 'queued', options: { scope: 'platform' }, result: {}, progress: {} }];
+  jobs = [queuedNowcoder('platform')];
   await page();
   assert.match(textOf(mounted.root), /正在准备同步牛客目录/);
   assert.match(textOf(mounted.root), /牛客\s*·\s*整个牛客题库\s*·\s*等待拉取/);

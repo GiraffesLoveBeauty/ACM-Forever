@@ -297,6 +297,32 @@ class ProblemSyncTests(unittest.IsolatedAsyncioTestCase):
         await self.app.task_manager.tasks[task_id]["_task"]
         return next(task for task in self.app.task_manager.snapshots() if task["id"] == task_id)
 
+    async def test_nowcoder_queued_tasks_expose_scope_without_private_options(self):
+        async def wait_for_worker(options, task):
+            await asyncio.Event().wait()
+
+        async with self.app.test_app():
+            client = self.app.test_client()
+            headers = await self.login(client)
+            with patch.object(self.app.task_manager.problem_sync, "run", side_effect=wait_for_worker):
+                for payload, scope in [
+                    ({"scope": "platform"}, "platform"),
+                    ({"problem_ids": ["NC330166"]}, "problems"),
+                ]:
+                    with self.subTest(scope=scope):
+                        response = await client.post("/api/admin/problems/sync", headers=headers,
+                                                     json={"platform": "nowcoder", **payload})
+                        self.assertEqual(response.status_code, 202)
+                        task_id = (await response.get_json())["task"]["id"]
+                        tasks = await (await client.get("/api/tasks")).get_json()
+                        queued = next(task for task in tasks if task["id"] == task_id)
+                        cancelled = await client.post(f"/api/tasks/{task_id}/cancel", json={}, headers=headers)
+                        self.assertEqual(cancelled.status_code, 200)
+                        self.assertEqual(queued["status"], "queued")
+                        self.assertIsNone(queued["started_at"])
+                        self.assertNotIn("options", queued)
+                        self.assertEqual(queued["result"], {"scope": scope})
+
     async def test_nowcoder_admin_collection_writes_catalog_samples_and_skips_saved_body(self):
         url = "https://ac.nowcoder.com/acm/problem/330166"
         collector = self.app.task_manager.problem_sync._nowcoder

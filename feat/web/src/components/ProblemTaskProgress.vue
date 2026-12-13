@@ -32,9 +32,7 @@ const done = computed(() =>
   progress.value.phase === 'metadata' ? progress.value.metadata_done : progress.value.done,
 );
 const failures = computed(() => result.value.failures || []);
-const nowcoderFull = computed(
-  () => (result.value.scope ?? props.task.options?.scope) === 'platform',
-);
+const nowcoderFull = computed(() => result.value.scope === 'platform');
 const scopeLabel = computed(() => {
   if (props.task.platform === 'nowcoder') return nowcoderFull.value ? '整个牛客题库' : '指定题号';
   if (props.task.platform === 'luogu')
