@@ -97,6 +97,21 @@ NOWCODER_NO_MATCH = '''<div class="js-problem-list"><table>
 </table></div>'''.encode()
 
 
+def nowcoder_catalog_page(page, total):
+    last = (total + 49) // 50
+    rows = []
+    for offset in range((page - 1) * 50, min(page * 50, total)):
+        pid = 330166 - offset
+        rows.append(f'''<tr data-problemid="{pid}"><td>NC{pid}</td><td>
+            <a class="title" href="/acm/problem/{pid}">题目 {pid}</a>
+            <a class="tag-label" data-id="1277">数学</a></td><td>800</td></tr>''')
+    return f'''<div class="js-problem-list"><table><tbody>
+        <tr><th>题号</th><th>标题</th><th>难度</th></tr>{"".join(rows)}</tbody></table>
+        <div class="pagination"><span>共 {total} 条</span><ul data-total="{last}">
+        <li class="active js-{page}-pager"><a data-page="{page}">{page}</a></li>
+        </ul></div></div>'''.encode()
+
+
 class NowcoderRequestTests(unittest.IsolatedAsyncioTestCase):
     async def test_access_limit_stops_requests_until_cooldown(self):
         for status, response_delay in [(403, 300), (429, 125)]:
@@ -130,6 +145,19 @@ class TaskListTests(unittest.TestCase):
         ]:
             with self.subTest(invalid=invalid), self.assertRaises(ValueError):
                 sync_options({"platform": "nowcoder", "problem_ids": ["NC330166"], **invalid})
+
+    def test_nowcoder_platform_options_require_explicit_full_scope(self):
+        request = {"platform": "nowcoder", "scope": "platform"}
+        options = sync_options(request)
+        self.assertEqual(options["batch_size"], 100)
+        self.assertFalse(options["refresh"])
+        for invalid in [
+            {"scope": "problems"}, {"scope": []}, {"problem_ids": []}, {"limit": 100},
+            {"contest_id": "123"}, {"start_at": 123}, {"refresh": True},
+            {"batch_size": 0}, {"batch_size": True}, {"batch_size": 101},
+        ]:
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                sync_options({**request, **invalid})
 
     def test_cf_empty_sample_container_is_valid_but_incomplete_pairs_remain_invalid(self):
         for empty in [b'', b' \n\t', b' \n<!-- No examples -->\n']:
@@ -269,6 +297,32 @@ class ProblemSyncTests(unittest.IsolatedAsyncioTestCase):
         await self.app.task_manager.tasks[task_id]["_task"]
         return next(task for task in self.app.task_manager.snapshots() if task["id"] == task_id)
 
+    async def test_nowcoder_queued_tasks_expose_scope_without_private_options(self):
+        async def wait_for_worker(options, task):
+            await asyncio.Event().wait()
+
+        async with self.app.test_app():
+            client = self.app.test_client()
+            headers = await self.login(client)
+            with patch.object(self.app.task_manager.problem_sync, "run", side_effect=wait_for_worker):
+                for payload, scope in [
+                    ({"scope": "platform"}, "platform"),
+                    ({"problem_ids": ["NC330166"]}, "problems"),
+                ]:
+                    with self.subTest(scope=scope):
+                        response = await client.post("/api/admin/problems/sync", headers=headers,
+                                                     json={"platform": "nowcoder", **payload})
+                        self.assertEqual(response.status_code, 202)
+                        task_id = (await response.get_json())["task"]["id"]
+                        tasks = await (await client.get("/api/tasks")).get_json()
+                        queued = next(task for task in tasks if task["id"] == task_id)
+                        cancelled = await client.post(f"/api/tasks/{task_id}/cancel", json={}, headers=headers)
+                        self.assertEqual(cancelled.status_code, 200)
+                        self.assertEqual(queued["status"], "queued")
+                        self.assertIsNone(queued["started_at"])
+                        self.assertNotIn("options", queued)
+                        self.assertEqual(queued["result"], {"scope": scope})
+
     async def test_nowcoder_admin_collection_writes_catalog_samples_and_skips_saved_body(self):
         url = "https://ac.nowcoder.com/acm/problem/330166"
         collector = self.app.task_manager.problem_sync._nowcoder
@@ -368,6 +422,119 @@ class ProblemSyncTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(task["result"]["retry_after"], 60)
             self.assertEqual(fetch.await_count, 3)
             self.assertEqual(await self.query("SELECT problem_id FROM crawler_problems"), [{"problem_id": "330166"}])
+
+    async def test_nowcoder_platform_reads_all_pages_and_skips_saved_statements(self):
+        collector = self.app.task_manager.problem_sync._nowcoder
+        pages = []
+        bodies = []
+
+        async def download(http, url, *, params=None):
+            if url == NOWCODER_CATALOG_URL:
+                pages.append(params["page"])
+                self.assertEqual(params["pageSize"], 50)
+                return nowcoder_catalog_page(params["page"], 101)
+            self.assertEqual(pages[-3:], [1, 2, 3])
+            pid = url.rsplit("/", 1)[-1]
+            bodies.append(pid)
+            return NOWCODER_BODY.replace(b"330166", pid.encode())
+
+        async with self.app.test_app():
+            client = self.app.test_client()
+            headers = await self.login(client)
+            with patch.object(collector, "download", side_effect=download):
+                task = await self.submit_platform(client, headers, platform="nowcoder")
+                self.assertEqual(task["status"], "completed", task["result"])
+                result = task["result"]
+                self.assertTrue(result["catalog_complete"])
+                self.assertEqual(result["catalog_pages"], 3)
+                self.assertEqual(result["metadata_count"], 101)
+                self.assertEqual(result["success_count"], 101)
+                self.assertEqual(result["sample_count"], 101)
+                self.assertEqual(result["completed_batches"], 2)
+                self.assertEqual(len(bodies), 101)
+                self.assertEqual(len(set(bodies)), 101)
+                self.assertEqual(len(await self.query("SELECT problem_id FROM recommendations")), 101)
+                detail = await (await client.get("/api/me/problems/nowcoder/330066")).get_json()
+                self.assertEqual(detail["problem_rating"], 800)
+                self.assertEqual(detail["native_tags"], [{"id": "1277", "name": "数学"}])
+                self.assertEqual(detail["native_limits"]["time"], "2秒")
+                await self.write("UPDATE crawler_problems SET last_fetch_status='failed' WHERE problem_id='330166'")
+                repeat = await self.submit_platform(client, headers, platform="nowcoder")
+            self.assertEqual(repeat["status"], "completed")
+            self.assertEqual(repeat["result"]["skipped_count"], 101)
+            self.assertEqual(repeat["result"]["selected_count"], 0)
+            self.assertEqual(pages, [1, 2, 3, 1, 2, 3])
+            self.assertEqual(len(bodies), 101)
+
+    async def test_nowcoder_platform_keeps_saved_pages_if_catalog_is_interrupted(self):
+        collector = self.app.task_manager.problem_sync._nowcoder
+        first = nowcoder_catalog_page(1, 51)
+        async with self.app.test_app():
+            client = self.app.test_client()
+            headers = await self.login(client)
+            for second in [
+                first,
+                nowcoder_catalog_page(2, 52),
+                nowcoder_catalog_page(2, 51).replace(b"330116", b"330166"),
+                NowcoderAccessLimited("HTTP 429", 60),
+            ]:
+                with patch.object(collector, "download", side_effect=[first, second]) as fetch:
+                    task = await self.submit_platform(client, headers, platform="nowcoder")
+                self.assertEqual(task["status"], "partial")
+                self.assertEqual(fetch.await_count, 2)
+                self.assertFalse(task["result"]["catalog_complete"])
+                self.assertEqual(task["result"]["catalog_pages"], 1)
+                self.assertEqual(task["result"]["metadata_count"], 50)
+                self.assertEqual(task["progress"]["catalog_pages"], 2)
+                self.assertEqual(len(await self.query("SELECT 1 FROM crawler_problems WHERE last_fetch_status='never'")), 50)
+            self.assertEqual(task["result"]["retry_after"], 60)
+
+    async def test_nowcoder_platform_stops_on_one_cross_page_duplicate(self):
+        collector = self.app.task_manager.problem_sync._nowcoder
+        pages = [nowcoder_catalog_page(page, 250) for page in range(1, 6)]
+        # Only the last row of page 2 overlaps page 1.
+        pages[1] = pages[1].replace(b"330067", b"330166")
+        async with self.app.test_app():
+            client = self.app.test_client()
+            headers = await self.login(client)
+            with patch.object(collector, "download", side_effect=pages) as fetch:
+                task = await self.submit_platform(client, headers, platform="nowcoder")
+            self.assertEqual([call.kwargs["params"]["page"] for call in fetch.await_args_list], [1, 2])
+            self.assertEqual(task["status"], "partial")
+            result = task["result"]
+            self.assertFalse(result["catalog_complete"])
+            self.assertIn("跨页重复", result["error"])
+            self.assertIn("NC330166", result["error"])
+            self.assertEqual(result["catalog_pages"], 1)
+            self.assertEqual(result["metadata_count"], 50)
+            self.assertEqual(task["progress"]["catalog_page"], 1)
+            self.assertEqual(len(await self.query("SELECT 1 FROM crawler_problems")), 50)
+            self.assertEqual(len(await self.query("SELECT 1 FROM recommendations")), 50)
+
+    async def test_nowcoder_platform_resumes_unfinished_and_failed_problems(self):
+        collector = self.app.task_manager.problem_sync._nowcoder
+        catalog = nowcoder_catalog_page(1, 3)
+        blocked = NowcoderAccessLimited("HTTP 403", 300)
+        async with self.app.test_app():
+            client = self.app.test_client()
+            headers = await self.login(client)
+            with patch.object(collector, "download", side_effect=[catalog, NOWCODER_BODY, b"broken", blocked]):
+                task = await self.submit_platform(client, headers, platform="nowcoder", batch_size=2)
+            self.assertEqual(task["status"], "partial")
+            self.assertEqual(task["result"]["success_count"], 1)
+            self.assertEqual(task["result"]["failure_count"], 1)
+            self.assertEqual(task["result"]["remaining_count"], 1)
+            self.assertEqual(task["result"]["completed_batches"], 1)
+            self.assertTrue(task["result"]["access_limited"])
+            self.assertEqual(task["result"]["retry_after"], 300)
+            with patch.object(collector, "download", side_effect=[
+                catalog, NOWCODER_BODY.replace(b"330166", b"330164"), NOWCODER_BODY.replace(b"330166", b"330165"),
+            ]) as fetch:
+                resumed = await self.submit_platform(client, headers, platform="nowcoder")
+            self.assertEqual(resumed["status"], "completed", resumed["result"])
+            self.assertEqual(resumed["result"]["skipped_count"], 1)
+            self.assertEqual(resumed["result"]["success_count"], 2)
+            self.assertEqual(fetch.await_count, 3)
 
     async def test_cf_no_samples_and_pdf_succeed_skip_on_resume_and_survive_failed_refresh(self):
         metadata = {'problems': [{'contestId': 171, 'index': 'E', 'name': 'No samples'},

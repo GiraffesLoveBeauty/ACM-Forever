@@ -497,19 +497,12 @@ test('Luogu validation rejects source URLs before any task is submitted', async 
   assert.match(textOf(mounted.root), /仅支持 P/);
 });
 
-test('Nowcoder collection only submits normalized public problem IDs', async () => {
+test('Nowcoder collection defaults to normalized public problem IDs', async () => {
   await page();
   await model('sync-scope', 'platform');
   await model('sync-refresh', true);
   await model('sync-platform', 'nowcoder');
-  for (const id of [
-    'sync-contest',
-    'sync-language',
-    'sync-scope',
-    'sync-range',
-    'sync-limit',
-    'sync-batch-size',
-  ])
+  for (const id of ['sync-contest', 'sync-language', 'sync-range', 'sync-limit', 'sync-batch-size'])
     assert.equal(find(mounted.root, (node) => node.props.id === id).length, 0, id);
   assert.ok(Object.hasOwn(element('sync-problems').props, 'required'));
 
@@ -521,6 +514,74 @@ test('Nowcoder collection only submits normalized public problem IDs', async () 
     refresh: false,
     problem_ids: ['330166', '330164'],
   });
+});
+
+test('Nowcoder full catalog omits individual IDs, refresh, time filters and total limits', async () => {
+  await page();
+  await model('sync-platform', 'nowcoder');
+  await model('sync-problems', 'NC330166');
+  await model('sync-refresh', true);
+  await model('sync-scope', 'platform');
+  for (const id of ['sync-problems', 'sync-refresh', 'sync-limit', 'sync-contest', 'sync-range'])
+    assert.equal(find(mounted.root, (node) => node.props.id === id).length, 0, id);
+  assert.match(textOf(mounted.root), /拉取整个牛客题库/);
+  await model('sync-batch-size', 101);
+  await submit();
+  assert.equal(syncPosts().length, 0);
+  await model('sync-batch-size', 25);
+  await submit();
+  assert.deepEqual(JSON.parse(syncPosts()[0].options.body), {
+    platform: 'nowcoder',
+    scope: 'platform',
+    batch_size: 25,
+  });
+});
+
+const queuedNowcoder = (scope) => ({
+  id: 'problem-1',
+  kind: '题目采集',
+  platform: 'nowcoder',
+  status: 'queued',
+  started_at: null,
+  finished_at: null,
+  result: { scope },
+  progress: { done: 0, total: 0 },
+});
+
+test('Nowcoder queued individual collection shows the selected problem scope', async () => {
+  jobs = [queuedNowcoder('problems')];
+  await page();
+  assert.match(textOf(mounted.root), /牛客\s*·\s*指定题号\s*·\s*等待拉取/);
+  assert.match(textOf(mounted.root), /正在准备采集指定题目/);
+});
+
+test('Nowcoder full collection shows catalog pagination and interrupted progress', async () => {
+  const task = running({
+    platform: 'nowcoder',
+    result: { scope: 'platform', catalog_complete: false, catalog_pages: 2, metadata_count: 100 },
+    progress: {
+      phase: 'metadata',
+      catalog_page: 2,
+      catalog_pages: 299,
+      metadata_done: 100,
+      metadata_total: 14928,
+    },
+  });
+  jobs = [queuedNowcoder('platform')];
+  await page();
+  assert.match(textOf(mounted.root), /正在准备同步牛客目录/);
+  assert.match(textOf(mounted.root), /牛客\s*·\s*整个牛客题库\s*·\s*等待拉取/);
+  jobs = [task];
+  await tick();
+  assert.match(textOf(mounted.root), /已读取 2 \/ 299 页/);
+  assert.match(textOf(mounted.root), /已导入 100 \/ 14928 道题目/);
+  jobs = [{ ...task, status: 'cancelled' }];
+  await tick();
+  const content = textOf(mounted.root);
+  assert.match(content, /整个牛客题库/);
+  assert.match(content, /已读取 2 页 · 已导入 100 道题目/);
+  assert.match(content, /目录尚未完整同步/);
+  assert.doesNotMatch(content, /正在同步牛客目录|已处理 100/);
 });
 
 test('Nowcoder validation rejects empty, malformed, and oversized submissions', async () => {

@@ -315,7 +315,7 @@ Web 归属验证当前实现 Codeforces：账号存在性使用已有验证器�
 
 洛谷分类筛选与返回的原生分类共用同一条目录记录：优先规范大写 `P` 题号，其次无前缀的小写题号，最后回退 `luogu_` 历史别名（前缀及题号大小写兼容）。同级别名按 `updated_at` 降序、原始题号升序确定来源；规范记录存在时不再混用旧别名的难度或标签，也不改写历史题号。网页最多选择 20 个原生标签，超限会提示并保留原选择；直接链接中的超限条件完整提交给接口校验，不静默截取部分标签。
 
-手动全平台采集（`scope=platform`）可附同样的 `start_at/end_at`，`time_basis` 只能为 contest 或 first_seen。先按目录和已保存比赛时间筛选候选，再下载所选题面；时间未知的候选排除并通过 `result.time_unknown_count` 报告，范围外数量为 `time_filtered_count`。没有边界即为全部，不接受比赛/指定题号模式混入时间边界。首次导入时，无来源时间的题目按本次首次收录时间判断，不能用本站尚未保存的历史收录时间筛选。
+AtCoder、Codeforces 和洛谷的手动全平台采集（`scope=platform`）可附同样的 `start_at/end_at`，`time_basis` 只能为 contest 或 first_seen。先按目录和已保存比赛时间筛选候选，再下载所选题面；时间未知的候选排除并通过 `result.time_unknown_count` 报告，范围外数量为 `time_filtered_count`。没有边界即为全部，不接受比赛/指定题号模式混入时间边界。首次导入时，无来源时间的题目按本次首次收录时间判断，不能用本站尚未保存的历史收录时间筛选。
 
 AtCoder 数值为 AtCoder Problems 的估计难度，与 CF Rating、比赛分值分开标注。采集链路读取公开 problem-models.json，以题号关联；原始值低于 400 时沿用已有模型换算 `400×exp(raw/400−1)` 后取整。详情同时返回 `difficulty_raw/difficulty_source/difficulty_is_experimental`。来源请求失败以 `difficulty_warning` 提示并保留已有值；成功读取但没有该题有效模型时为未知，不当作 0 或沿用失效值。
 
@@ -355,7 +355,7 @@ PDF 题面（如 497D）将原始字节保存到 SQLite 的 `crawler_problems.st
 
 PDF 在题目详情页内通过本地 PDF.js 绘制，支持翻页、缩放和适应宽度，同时保留单独打开按钮。渲染器、Worker、字体和字符映射资源均随前端构建部署；PDF 仍通过本站鉴权接口读取，不放宽页面的禁止嵌入策略。
 
-管理员或 Root 登录后，在 **管理后台 → 题库管理 → 拉取题目** 中选择 AtCoder / Codeforces / 洛谷，按平台填写比赛 ID 或 P 题号 和本次最多拉取题数（1–100），点击 **开始拉取**。可以指定题号（逗号或空格分隔）；留空时按比赛题序处理。AtCoder 可选英文或日文，Codeforces 使用英文且暂不支持 Gym。
+管理员或 Root 登录后，在 **管理后台 → 题库管理 → 拉取题目** 中选择平台。牛客支持指定 NC 题号或拉取整个公开竞赛题库，洛谷支持指定 P 题号或同步公开 P 题库。AtCoder 和 Codeforces 可填写比赛 ID 和本次最多拉取题数（1–100），也可指定题号（逗号或空格分隔），留空时按比赛题序处理。AtCoder 可选英文或日文，Codeforces 使用英文且暂不支持 Gym。
 
 将 **拉取范围** 切换为 **该平台全部题目** 时，不需要比赛 ID 或题号，题数输入变为 **每批处理题数**（1–100，默认 100）。点击 **拉取该平台全部题目** 后，服务器先分批导入整个公开目录，再自动处理全部待采题目；批次大小不是总数量上限。页面显示目录导入进度、题面进度与批次，目录导入及批次完成后刷新题库与数据库统计。
 
@@ -369,7 +369,7 @@ PDF 在题目详情页内通过本地 PDF.js 绘制，支持翻页、缩放和�
 
 `POST /api/admin/problems/sync` 让服务器直接抓取公开 AtCoder、Codeforces、洛谷 P 或牛客竞赛题目，并写入服务端 `ACM_DATABASE_PATH` 指定的 SQLite。使用 Web `admin/root` 登录 Cookie，必须携带 `X-CSRF-Token`。未登录返回 401，普通成员或缺少 CSRF 返回 403，需要首次改密时返回 428。
 
-请求示例：
+以下示例和参数表适用于 AtCoder 和 Codeforces。另见[牛客竞赛题库](#牛客竞赛题库)和[洛谷公开 P 题库](#洛谷公开-p-题库)。
 
 ```json
 {
@@ -384,7 +384,7 @@ PDF 在题目详情页内通过本地 PDF.js 绘制，支持翻页、缩放和�
 
 | 参数 | 规则 |
 | --- | --- |
-| `platform` | `atcoder`（默认）、`codeforces`；洛谷参数见下节 |
+| `platform` | `atcoder`（默认）、`codeforces`、`nowcoder`、`luogu`。牛客和洛谷各有独立的采集参数，详见下文 |
 | `scope` | `contest`（默认，单场比赛）或 `platform`（该平台全部题目） |
 | `contest_id` | `scope=contest` 必填；AtCoder 比赛 ID 为字符串，如 `abc370`，最长 100 个字符；CF 为 1–99999 的普通公开比赛 ID，可传整数或数字字符串，当前不支持 Gym；全平台模式不传此字段 |
 | `problem_ids` | 可省略，最多 100 个题号；空数组表示该比赛全部题目，重复题号去重；题号必须属于指定比赛；CF 接受 `1843A` 或 `cf_1843A`，统一保存为 `cf_1843A`，与既有提交记录一致 |
@@ -446,7 +446,9 @@ task = next(item for item in response.json() if item["id"] == task_id)
 print(task["status"], task["progress"], task["result"])
 ```
 
-`GET /api/tasks` 返回任务数组。题目任务 `kind=题目采集`，`progress` 含 `done/total` 和正在采集的 `problem_id`，`result` 含比赛 ID、发现数量、筛选数量、跳过数量、本次尝试数量、剩余待采数量、成功/失败数量、样例组数及错误清单。可每 2–3 秒查询，直到 `status` 为 `completed/partial/failed/cancelled`。个别题目失败时继续采集，成功和失败并存时为 `partial`；比赛列表获取失败等整体错误保存为 `result.error`。202 仅表示接受任务，是否成功以最终状态和计数为准。
+`GET /api/tasks` 返回任务数组。题目采集任务（`kind=题目采集`）从排队时起就提供 `result.scope`。例如牛客全量采集为 `platform`，指定题号采集为 `problems`。接口不返回内部参数 `options`。
+
+任务开始后，`progress` 含 `done/total` 和正在采集的 `problem_id`，`result` 含比赛 ID、发现数量、筛选数量、跳过数量、本次尝试数量、剩余待采数量、成功/失败数量、样例组数及错误清单。可每 2–3 秒查询，直到 `status` 为 `completed/partial/failed/cancelled`。个别题目失败时继续采集，成功和失败并存时为 `partial`；比赛列表获取失败等整体错误保存为 `result.error`。202 仅表示接受任务，是否成功以最终状态和计数为准。
 
 `result.scope=platform` 表示全平台任务；`metadata_count` 是已导入目录题数，`batch_count/completed_batches` 是题面总批次 / 已完成批次。`progress.phase` 为 `catalog/metadata/statements`，目录阶段有 `metadata_done/metadata_total`，题面阶段有当前 `batch`。全平台的 `remaining_count` 表示本任务尚未尝试的题数，失败题数单独统计。任务错误列表最多显示前 100 条，超出时 `failure_details_truncated=true`；完整逐题错误保存在数据库对应行中。
 
@@ -462,13 +464,23 @@ print(task["status"], task["progress"], task["result"])
 
 ### 牛客竞赛题库
 
-管理后台的题库采集支持按牛客题号提交任务。一次可填 1–100 个题号，接受 `NC330166` 和 `330166`，入库使用去重后的纯数字题号。
+在「题库管理 → 采集与数据库工具 → 拉取题目」中选择「牛客 · 竞赛题库」，将拉取范围切换为「整个牛客题库」。也可通过 `POST /api/admin/problems/sync` 提交同一任务。
+
+```json
+{"platform":"nowcoder","scope":"platform","batch_size":100}
+```
+
+服务逐页读取牛客公开竞赛题库，校验页码和题数后按页保存题号、题名、难度和知识点。目录完整后，服务逐批补齐缺失的题面和样例。`batch_size` 为每批处理题数，范围 1–100，默认 100，所有批次会自动连续执行。目录阶段可通过 `progress.catalog_page/catalog_pages` 查看页数进度，`result.catalog_complete` 表示目录是否完整。
+
+任务中断后可重新提交相同请求。服务会重新读取目录并跳过已有题面的题目，优先处理尚未尝试的题目。全量模式只补齐缺失题面，已有题面的刷新使用下方的指定题号模式。
+
+按题号采集时一次可填 1–100 个题号，接受 `NC330166` 和 `330166`，入库使用去重后的纯数字题号。
 
 ```json
 {"platform":"nowcoder","scope":"problems","problem_ids":["NC330166","330164"],"refresh":false}
 ```
 
-`scope` 默认 `problems`，`language` 默认 `zh-CN`。已有题面时默认跳过，`refresh: true` 可重新采集。服务读取公开题面和按题号搜索的目录页，保存题目、样例、原生难度及知识点；详情接口通过 `tags`、`native_tags` 和 `native_limits` 返回相应数据。牛客返回 HTTP 403 或 429 时，任务停止发出后续请求，任务结果的 `retry_after` 给出建议等待时间。已经保存的题面仍可在站内查看。
+`scope` 默认 `problems`，`language` 默认 `zh-CN`。指定题号时可使用 `refresh: true` 重新采集已有题面。服务按题号查询目录，详情接口通过 `tags`、`native_tags` 和 `native_limits` 返回相应数据。两种模式下，牛客返回 HTTP 403 或 429 时都会停止本次任务，任务结果的 `retry_after` 给出建议等待时间。已经保存的题面仍可在站内查看。
 
 ### 洛谷公开 P 题库
 
