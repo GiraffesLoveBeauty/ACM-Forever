@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router';
 import { date, notify, useRequests } from '../lib/api.js';
 import {
   exclusions,
+  fraction,
   localTime,
   newDraft,
   phases,
@@ -560,11 +561,10 @@ function lifecycle(kind) {
     </div>
     <p v-if="loading" role="status" class="tt-note">正在加载训练任务…</p>
     <template v-if="!taskId">
-      <div class="tt-between">
+      <div class="workspace-heading">
         <div>
-          <span class="tt-kicker">TRAINING &amp; PROBLEMS / MANAGEMENT</span>
-          <h2>训练任务</h2>
-          <p class="tt-caption">按身份发放题单、设置完成周期，统一查看完成情况。</p>
+          <span>训练与题目 / TRAINING</span>
+          <h1>训练任务</h1>
         </div>
         <button
           class="btn primary"
@@ -584,7 +584,7 @@ function lifecycle(kind) {
           </select></label
         ><button class="btn" :disabled="loading">筛选</button>
       </form>
-      <div v-if="list.items.length" class="tt-table-wrap">
+      <div v-if="list.items.length" class="tt-table-wrap tt-roster">
         <table class="tt-table">
           <thead>
             <tr>
@@ -613,7 +613,17 @@ function lifecycle(kind) {
               <td>
                 <span class="tt-tag" :class="item.phase">{{ phases[item.phase] }}</span>
               </td>
-              <td>{{ item.summary.on_time_count }} / {{ item.summary.recipient_count }} 人</td>
+              <td>
+                {{ item.summary.on_time_count }} / {{ item.summary.recipient_count }} 人
+                <div class="tt-progress">
+                  <span
+                    :style="{
+                      width:
+                        fraction(item.summary.on_time_count, item.summary.recipient_count) + '%',
+                    }"
+                  ></span>
+                </div>
+              </td>
               <td>{{ item.summary.pending_count }} 人</td>
               <td>
                 <button

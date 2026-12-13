@@ -442,7 +442,7 @@ onBeforeUnmount(() => {
   <div class="wiki-pages-admin">
     <p v-if="error" role="alert">{{ error }}</p>
     <form class="filters" @submit.prevent="query()">
-      <label>搜索文章<input v-model="filters.q" maxlength="100" /></label
+      <label>搜索文章<input v-model="filters.q" placeholder="输入文章标题" maxlength="100" /></label
       ><label
         >按小类筛选<select v-model="filters.category_id">
           <option value="">全部小类</option>
@@ -460,12 +460,16 @@ onBeforeUnmount(() => {
       </button>
     </form>
     <div class="wiki-editor-layout">
-      <aside class="wiki-admin-article-list">
+      <aside class="wiki-admin-article-list" aria-label="文章列表">
+        <h2>
+          文章列表 <small v-if="listing">共 {{ listing.total }} 篇</small>
+        </h2>
         <button
           v-for="item in listing?.items || []"
           :key="item.id"
           class="wiki-page-choice"
           :class="{ active: page?.id === item.id }"
+          :aria-current="page?.id === item.id ? 'true' : undefined"
           @click="query({ page_id: item.id, page: route.query.page || 1 })"
         >
           <b>{{ item.title || '未命名草稿' }}</b
@@ -476,7 +480,7 @@ onBeforeUnmount(() => {
         </button>
         <p v-if="listing && !listing.items.length">没有匹配文章。</p>
         <Pager
-          v-if="listing"
+          v-if="listing && (listing.total > 20 || Number(route.query.page) > 1)"
           :page="Number(route.query.page) || 1"
           :total="listing.total"
           :size="20"
@@ -490,19 +494,28 @@ onBeforeUnmount(() => {
           发现本账号尚未保存的本地内容。<button class="btn" @click="recover">恢复内容</button
           ><button class="btn" @click="discard">丢弃本地内容</button>
         </div>
-        <label>文章标题<input v-model="form.title" :disabled="busy" maxlength="240" /></label
-        ><label
-          >稳定 slug<input
-            v-model="form.slug"
-            :disabled="busy || !!page"
-            placeholder="例如 disjoint-set-union；留空则自动生成"
-            pattern="[a-z0-9]+(-[a-z0-9]+)*" /></label
-        ><label
-          >所属小类<select v-model="form.category_id" :disabled="busy">
-            <option :value="null">请选择小类</option>
-            <option v-for="c in children" :key="c.id" :value="c.id">{{ c.name }}</option>
-          </select></label
-        ><label
+        <label class="wiki-title-field"
+          >文章标题<input
+            placeholder="输入文章标题"
+            v-model="form.title"
+            :disabled="busy"
+            maxlength="240"
+        /></label>
+        <div class="wiki-editor-metadata">
+          <label
+            >文章地址（slug）<input
+              v-model="form.slug"
+              :disabled="busy || !!page"
+              placeholder="例如 disjoint-set-union；留空则自动生成"
+              pattern="[a-z0-9]+(-[a-z0-9]+)*" /></label
+          ><label
+            >所属小类<select v-model="form.category_id" :disabled="busy">
+              <option :value="null">请选择小类</option>
+              <option v-for="c in children" :key="c.id" :value="c.id">{{ c.name }}</option>
+            </select></label
+          >
+        </div>
+        <label
           >文章摘要<textarea
             v-model="form.summary"
             :disabled="busy"
@@ -510,10 +523,13 @@ onBeforeUnmount(() => {
             maxlength="2000"
           ></textarea>
         </label>
-        <div class="wiki-editor-metadata">
-          <label>标签（逗号分隔）<input v-model="form.tags" :disabled="busy" /></label
-          ><label>搜索别名（逗号分隔）<input v-model="form.aliases" :disabled="busy" /></label>
-        </div>
+        <details class="wiki-keywords">
+          <summary>标签与搜索别名</summary>
+          <div class="wiki-editor-metadata">
+            <label>标签（逗号分隔）<input v-model="form.tags" :disabled="busy" /></label
+            ><label>搜索别名（逗号分隔）<input v-model="form.aliases" :disabled="busy" /></label>
+          </div>
+        </details>
         <MarkdownEditor
           v-model="form.body"
           v-model:title="form.title"

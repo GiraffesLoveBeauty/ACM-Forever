@@ -8,18 +8,23 @@ const route = useRoute(),
 </script>
 <template>
   <div class="wiki-admin">
-    <nav class="chips wiki-admin-tabs" aria-label="Wiki 管理分区">
+    <header class="workspace-heading">
+      <div>
+        <span>知识手册 / WIKI</span>
+        <h1>Wiki 管理</h1>
+      </div>
+      <RouterLink class="btn" to="/wiki.html">阅读 Wiki ↗</RouterLink>
+    </header>
+    <nav class="workspace-tabs wiki-admin-tabs" aria-label="Wiki 管理分区">
       <RouterLink
-        class="btn"
-        :class="{ primary: tab === 'categories' }"
+        :aria-current="tab === 'categories' ? 'page' : undefined"
         to="/admin.html?section=wiki&tab=categories"
         >分类管理</RouterLink
       ><RouterLink
-        class="btn"
-        :class="{ primary: tab === 'pages' }"
+        :aria-current="tab === 'pages' ? 'page' : undefined"
         to="/admin.html?section=wiki&tab=pages"
         >文章管理</RouterLink
-      ><RouterLink class="btn" to="/wiki.html">阅读 Wiki ↗</RouterLink>
+      >
     </nav>
     <WikiCategories v-if="tab === 'categories'" /><WikiPages v-else />
   </div>

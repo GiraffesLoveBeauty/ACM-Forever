@@ -51,9 +51,6 @@ const icons = [
         >
       </button>
     </nav>
-    <p v-if="!tops.length && !busy && !error" class="muted">知识目录正在准备</p>
-    <div v-if="management" class="wiki-nav-tail">
-      <RouterLink class="btn" to="/wiki.html">← 返回 Wiki</RouterLink>
-    </div>
+    <p v-if="!management && !tops.length && !busy && !error" class="muted">知识目录正在准备</p>
   </aside>
 </template>
