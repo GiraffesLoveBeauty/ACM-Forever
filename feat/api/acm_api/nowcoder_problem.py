@@ -7,6 +7,7 @@ from urllib.parse import urljoin, urlsplit
 from .problem_content import HEADING_TAGS, Node, TreeParser
 
 ORIGIN = "https://ac.nowcoder.com"
+CATALOG_PAGE_SIZE = 50
 EQUATION_HOSTS = {"www.nowcoder.com", "hr.nowcoder.com", "ac.nowcoder.com"}
 SAMPLE_FIELDS = {"输入": "input", "输出": "output", "说明": "explanation"}
 
@@ -63,13 +64,45 @@ def _catalog_empty(root):
     )
 
 
-def parse_catalog_page(raw):
+def _catalog_container(raw):
     root = _parse(raw)
     container = _find_class(root, "js-problem-list")
     if container is None:
         container = _find_class(root, "js-problem-list-container")
     if container is None:
         raise ValueError("牛客目录结构异常")
+    return container
+
+
+def parse_catalog_page(raw):
+    return _catalog_rows(_catalog_container(raw))
+
+
+def parse_catalog_batch(raw, page):
+    """Validate the page actually served before marking a portion of the catalog complete."""
+    container = _catalog_container(raw)
+    pagination = _find_class(container, "pagination")
+    if pagination is None:
+        raise ValueError("牛客目录缺少分页信息")
+    count = re.search(r"共\s*([0-9]+)\s*条", _text(pagination))
+    pager = next((node for node in pagination.walk() if node.tag == "ul"), None)
+    if not count or pager is None:
+        raise ValueError("牛客目录缺少题目总数或页数")
+    total = int(count[1])
+    pages = (total + CATALOG_PAGE_SIZE - 1) // CATALOG_PAGE_SIZE
+    active = _find_class(pager, "active")
+    if not 1 <= page <= pages or pager.attrs.get("data-total") != str(pages):
+        raise ValueError("牛客目录页数与题目总数不符")
+    if active is None or _text(active) != str(page):
+        raise ValueError(f"牛客返回的目录页码与请求的第 {page} 页不符")
+    rows = _catalog_rows(container)
+    expected = min(CATALOG_PAGE_SIZE, total - (page - 1) * CATALOG_PAGE_SIZE)
+    if len(rows) != expected:
+        raise ValueError(f"牛客目录第 {page} 页应有 {expected} 道题，实际解析到 {len(rows)} 道")
+    return rows, pages, total
+
+
+def _catalog_rows(container):
     table = next((node for node in container.walk() if node.tag == "table"), None)
     rows = [] if table is None else [
         node for node in table.walk() if node.tag == "tr" and "data-problemid" in node.attrs

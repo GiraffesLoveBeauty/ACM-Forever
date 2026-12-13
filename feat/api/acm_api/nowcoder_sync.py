@@ -1,4 +1,4 @@
-"""Collect selected public Nowcoder contest problems into the shared problem bank."""
+"""Collect the public Nowcoder contest catalog and problem statements."""
 
 import asyncio
 import math
@@ -7,8 +7,10 @@ import time
 import aiohttp
 import aiosqlite
 
-from .nowcoder_problem import parse_catalog_page, parse_problem_page, problem_id, problem_url
-from .problem_bank import record_problem_failure, save_problem
+from .nowcoder_problem import (
+    CATALOG_PAGE_SIZE, parse_catalog_batch, parse_catalog_page, parse_problem_page, problem_id, problem_url,
+)
+from .problem_bank import record_problem_failure, save_metadata_batch, save_problem
 
 
 CATALOG_URL = "https://ac.nowcoder.com/acm/problem/list"
@@ -17,24 +19,34 @@ MAX_RESPONSE_BYTES = 4 * 1024 * 1024
 
 
 def sync_options(data):
-    if data.get("scope", "problems") != "problems":
-        raise ValueError("牛客仅支持按题号采集（scope=problems）")
-    if set(data) - {"platform", "scope", "problem_ids", "language", "refresh"}:
-        raise ValueError("牛客按题号采集不接受比赛、批次或时间筛选参数")
-    ids = data.get("problem_ids")
-    if not isinstance(ids, list) or not 1 <= len(ids) <= 100:
-        raise ValueError("problem_ids 必须包含 1–100 个牛客题号")
+    scope = data.get("scope", "problems")
+    if scope not in ("problems", "platform"):
+        raise ValueError("牛客支持按题号采集（problems）或拉取整个题库（platform）")
+    if set(data) - {"platform", "scope", "problem_ids", "language", "refresh", "batch_size"}:
+        raise ValueError("牛客采集不接受比赛、题数上限或时间筛选参数")
     language = data.get("language", "zh-CN")
     if language != "zh-CN":
         raise ValueError("牛客仅支持 zh-CN 题面")
     refresh = data.get("refresh", False)
     if type(refresh) is not bool:
         raise ValueError("refresh 必须为布尔值")
-    return {
-        "platform": "nowcoder", "scope": "problems", "contest_id": None,
-        "problem_ids": sorted({problem_id(pid) for pid in ids}, key=int),
+    options = {
+        "platform": "nowcoder", "scope": scope, "contest_id": None,
         "language": language, "refresh": refresh,
     }
+    if scope == "platform":
+        if "problem_ids" in data or refresh:
+            raise ValueError("牛客全量采集只补齐缺失题面，请按题号刷新已有题面")
+        batch_size = data.get("batch_size", 100)
+        if type(batch_size) is not int or not 1 <= batch_size <= 100:
+            raise ValueError("batch_size 必须为 1–100 的整数")
+        return {**options, "batch_size": batch_size}
+    if "batch_size" in data:
+        raise ValueError("batch_size 仅用于全量采集")
+    ids = data.get("problem_ids")
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 100:
+        raise ValueError("problem_ids 必须包含 1–100 个牛客题号")
+    return {**options, "problem_ids": sorted({problem_id(pid) for pid in ids}, key=int)}
 
 
 class NowcoderAccessLimited(RuntimeError):
@@ -80,7 +92,33 @@ class NowcoderSync:
             finally:
                 self._next_request_at = time.monotonic() + REQUEST_INTERVAL
 
-    async def collect(self, db, http, options, task):
+    async def _catalog(self, db, http, task):
+        result = task["result"]
+        result.update(catalog_pages=0, catalog_complete=False)
+        progress = task["progress"]
+        progress.update(phase="metadata", catalog_page=0, metadata_done=0)
+        catalog = {}
+        page = 1
+        while True:
+            raw = await self.download(http, CATALOG_URL, params={"page": page, "pageSize": CATALOG_PAGE_SIZE})
+            rows, last_page, total = parse_catalog_batch(raw, page)
+            if page > 1 and total != progress["metadata_total"]:
+                raise ValueError("牛客目录题目总数发生变化，请重新拉取以核对完整目录")
+            batch = [row for row in rows if row["problem_id"] not in catalog]
+            if not batch:
+                raise ValueError(f"牛客目录第 {page} 页为空或与已读取页面重复")
+            await save_metadata_batch(db, batch)
+            catalog.update((row["problem_id"], row) for row in batch)
+            result.update(catalog_pages=page, metadata_count=len(catalog), discovered_count=len(catalog))
+            progress.update(catalog_page=page, catalog_pages=last_page, metadata_done=len(catalog), metadata_total=total)
+            if page == last_page:
+                if len(catalog) != total:
+                    raise ValueError("牛客目录存在跨页重复题号，请重新拉取以核对完整目录")
+                result["catalog_complete"] = True
+                return list(catalog.values())
+            page += 1
+
+    async def _selected_ids(self, db, options):
         requested = options["problem_ids"]
         saved = set()
         if not options["refresh"]:
@@ -93,43 +131,69 @@ class NowcoderSync:
                 requested,
             ) as cursor:
                 saved = {row[0] for row in await cursor.fetchall()}
-        selected = [pid for pid in requested if pid not in saved]
+        return [pid for pid in requested if pid not in saved]
+
+    async def collect(self, db, http, options, task):
         result = task["result"]
+        try:
+            if options["scope"] == "platform":
+                from .problem_sync import _scheduled_pending
+
+                items = await self._catalog(db, http, task)
+                pending = await _scheduled_pending(db, "nowcoder", items)
+                selected = [item["problem_id"] for item in pending]
+            else:
+                result["discovered_count"] = len(options["problem_ids"])
+                selected = await self._selected_ids(db, options)
+            await self._statements(db, http, options, task, selected)
+        except (NowcoderAccessLimited, ValueError, aiohttp.ClientError, OSError, asyncio.TimeoutError, aiosqlite.Error) as error:
+            result["error"] = str(error)[:500] or "牛客请求超时"
+            if isinstance(error, NowcoderAccessLimited):
+                result.update(access_limited=True, retry_after=error.retry_after)
+            task["status"] = "partial" if result["metadata_count"] or result["success_count"] else "failed"
+
+    async def _lookup_metadata(self, http, item):
+        pid = item["problem_id"]
+        raw = await self.download(http, CATALOG_URL, params={"keyword": "NC" + pid})
+        row = next((row for row in parse_catalog_page(raw) if row["problem_id"] == pid), None)
+        if row is None:
+            return False
+        item.update(problem_rating=row["problem_rating"], tags=row["tags"])
+        item["nowcoder"].update(row["nowcoder"])
+        return True
+
+    async def _statements(self, db, http, options, task, selected):
+        result = task["result"]
+        batch_size = options.get("batch_size", 100)
         result.update(
-            discovered_count=len(requested), scope_count=len(requested), selected_count=len(selected),
-            skipped_count=len(saved), remaining_count=len(selected), batch_count=int(bool(selected)),
+            scope_count=result["discovered_count"], selected_count=len(selected),
+            skipped_count=result["discovered_count"] - len(selected), remaining_count=len(selected),
+            batch_count=math.ceil(len(selected) / batch_size),
         )
         progress = task["progress"] = {"phase": "statements", "done": 0, "total": len(selected)}
-        for pid in selected:
-            progress["problem_id"] = pid
+        for position, pid in enumerate(selected):
+            progress.update(problem_id=pid, batch=position // batch_size + 1)
             try:
                 raw = await self.download(http, problem_url(pid))
                 item, content = parse_problem_page(raw, pid)
-                listing = parse_catalog_page(
-                    await self.download(http, CATALOG_URL, params={"keyword": "NC" + pid}),
-                )
-                catalog_item = next((row for row in listing if row["problem_id"] == pid), None)
-                if catalog_item is not None:
-                    item.update(
-                        problem_rating=catalog_item["problem_rating"], tags=catalog_item["tags"],
-                        nowcoder={**item["nowcoder"], **catalog_item["nowcoder"]},
-                    )
+                # The full catalog is already in SQLite. Only individual requests need a lookup.
+                looked_up = options["scope"] == "problems" and await self._lookup_metadata(http, item)
                 await save_problem(db, item, content)
-            except NowcoderAccessLimited as error:
-                result.update(error=str(error), access_limited=True, retry_after=error.retry_after)
-                task["status"] = "partial" if result["success_count"] else "failed"
-                return
             except (ValueError, aiohttp.ClientError, OSError, asyncio.TimeoutError, aiosqlite.Error) as error:
                 await record_problem_failure(db, "nowcoder", pid, error)
                 result["failure_count"] += 1
-                result["failures"].append({"problem_id": pid, "error": str(error)[:500]})
+                if len(result["failures"]) < 100:
+                    result["failures"].append({"problem_id": pid, "error": str(error)[:500] or "牛客请求超时"})
+                else:
+                    result["failure_details_truncated"] = True
             else:
-                result["metadata_count"] += int(catalog_item is not None)
+                result["metadata_count"] += int(looked_up)
                 result["success_count"] += 1
                 result["sample_count"] += len(content["samples"])
             progress["done"] += 1
             result["remaining_count"] -= 1
-        result["completed_batches"] = result["batch_count"]
+            if progress["done"] % batch_size == 0 or progress["done"] == len(selected):
+                result["completed_batches"] += 1
         if result["failure_count"]:
             task["status"] = "partial" if result["success_count"] else "failed"
         else:

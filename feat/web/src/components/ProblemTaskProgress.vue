@@ -6,8 +6,10 @@ const props = defineProps({ task: { type: Object, required: true } });
 const result = computed(() => props.task.result || {});
 const progress = computed(() => props.task.progress || {});
 const active = computed(() => ['queued', 'running'].includes(props.task.status));
-const luoguCatalog = computed(
-  () => props.task.platform === 'luogu' && ['catalog', 'platform'].includes(result.value.scope),
+const pagedCatalog = computed(
+  () =>
+    ['luogu', 'nowcoder'].includes(props.task.platform) &&
+    ['catalog', 'platform'].includes(result.value.scope),
 );
 const batch = computed(() =>
   props.task.platform === 'luogu' ? result.value.completed_batches : progress.value.batch,
@@ -30,8 +32,11 @@ const done = computed(() =>
   progress.value.phase === 'metadata' ? progress.value.metadata_done : progress.value.done,
 );
 const failures = computed(() => result.value.failures || []);
+const nowcoderFull = computed(
+  () => (result.value.scope ?? props.task.options?.scope) === 'platform',
+);
 const scopeLabel = computed(() => {
-  if (props.task.platform === 'nowcoder') return '指定题号';
+  if (props.task.platform === 'nowcoder') return nowcoderFull.value ? '整个牛客题库' : '指定题号';
   if (props.task.platform === 'luogu')
     return (
       { problems: '指定 P 题号', catalog: '题目目录', platform: '目录与题面补全' }[
@@ -73,6 +78,13 @@ const scopeLabel = computed(() => {
       正在同步洛谷目录 · 已读取 {{ result.catalog_pages || progress.page || 0 }} 页 · 已导入
       {{ result.metadata_count || progress.metadata_done || 0 }} 道题目
     </p>
+    <template v-else-if="task.platform === 'nowcoder' && progress.phase === 'metadata'">
+      <p v-if="active && progress.catalog_pages" class="muted">
+        正在同步牛客目录 · 已读取 {{ progress.catalog_page }} / {{ progress.catalog_pages }} 页 ·
+        已导入 {{ progress.metadata_done }} / {{ progress.metadata_total }} 道题目
+      </p>
+      <p v-else-if="active" class="muted">正在读取牛客目录…</p>
+    </template>
     <p class="muted" v-else-if="active && progress.phase === 'metadata'">
       正在导入题目目录 {{ progress.metadata_done || 0 }} / {{ progress.metadata_total || 0 }} 题
     </p>
@@ -89,16 +101,18 @@ const scopeLabel = computed(() => {
       >
       <template v-if="active && progress.problem_id"> · 当前 {{ progress.problem_id }}</template>
     </p>
-    <p class="muted" v-else-if="task.platform === 'nowcoder'">正在准备采集指定题目…</p>
+    <p class="muted" v-else-if="task.platform === 'nowcoder'">
+      {{ nowcoderFull ? '正在准备同步牛客目录…' : '正在准备采集指定题目…' }}
+    </p>
     <p class="muted" v-else>
       正在读取{{ result.scope === 'platform' ? '全平台题目目录' : '比赛题目列表' }}…
     </p>
-    <p v-if="luoguCatalog && !active" class="muted">
+    <p v-if="pagedCatalog && !active" class="muted">
       目录同步结果 · 已读取 {{ result.catalog_pages || 0 }} 页 · 已导入
       {{ result.metadata_count || 0 }} 道题目
     </p>
-    <p v-if="luoguCatalog && !active && result.catalog_complete === false" class="muted">
-      目录尚未完整同步，已保存的数据保留；可稍后重新发起采集。
+    <p v-if="pagedCatalog && !active && result.catalog_complete === false" class="muted">
+      目录尚未完整同步，已保存的数据保留。可稍后重新发起采集。
     </p>
     <p v-if="result.access_limited" role="alert">
       {{ platformName(task.platform) || '源站' }}暂时限制访问，本次采集已停止。<template

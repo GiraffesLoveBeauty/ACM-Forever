@@ -55,7 +55,7 @@ watch(
       time_basis: platform === 'luogu' ? 'first_seen' : 'contest',
     });
     if (platform === 'nowcoder')
-      Object.assign(form, { scope: 'problems', problem_ids: '', refresh: false });
+      Object.assign(form, { scope: 'problems', problem_ids: '', batch_size: 100, refresh: false });
     else if (platform === 'luogu')
       Object.assign(form, {
         scope: 'problems',
@@ -80,6 +80,12 @@ watch(cf, (value) => {
 const active = computed(() => task.value && ['queued', 'running'].includes(task.value.status));
 
 function nowcoderPayload() {
+  if (full.value) {
+    const batchSize = Number(form.batch_size);
+    if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 100)
+      throw Error('每批处理题数必须为 1–100 的整数。');
+    return { platform: 'nowcoder', scope: 'platform', batch_size: batchSize };
+  }
   const ids = form.problem_ids
     .trim()
     .split(/[\s,，]+/)
@@ -191,9 +197,13 @@ async function submit() {
                 <option value="nowcoder">牛客 · 竞赛题库</option>
               </select></label
             >
-            <label v-if="!nowcoder"
+            <label
               >拉取范围<select id="sync-scope" v-model="form.scope">
-                <template v-if="luogu"
+                <template v-if="nowcoder">
+                  <option value="problems">指定牛客题号</option>
+                  <option value="platform">整个牛客题库</option>
+                </template>
+                <template v-else-if="luogu"
                   ><option value="problems">指定 P 题号</option>
                   <option value="catalog">仅同步题目目录</option>
                   <option value="platform">同步全部目录、题面与样例</option></template
@@ -213,7 +223,7 @@ async function submit() {
                 >
               </select></label
             >
-            <label v-if="!nowcoder && (full || (luogu && form.scope === 'catalog'))"
+            <label v-if="full || (luogu && form.scope === 'catalog')"
               >每批处理题数<input
                 id="sync-batch-size"
                 v-model.number="form.batch_size"
@@ -246,7 +256,7 @@ async function submit() {
                 cf ? '普通公开比赛 ID，暂不支持 Gym。' : '填写 AtCoder 比赛 ID。'
               }}</small></label
             >
-            <label v-if="nowcoder"
+            <label v-if="nowcoder && !full"
               >指定牛客题号<input
                 id="sync-problems"
                 v-model="form.problem_ids"
@@ -285,7 +295,7 @@ async function submit() {
             />
           </div>
           <div class="admin-form-footer">
-            <label class="admin-toggle"
+            <label v-if="!nowcoder || !full" class="admin-toggle"
               ><input id="sync-refresh" v-model="form.refresh" type="checkbox" /><span
                 >重新拉取已有题目</span
               ></label
@@ -302,7 +312,9 @@ async function submit() {
                           ? '同步目录并补全题面'
                           : '采集指定题目'
                       : nowcoder
-                        ? '采集指定题目'
+                        ? full
+                          ? '拉取整个牛客题库'
+                          : '采集指定题目'
                         : full
                           ? '拉取该平台全部题目'
                           : '开始拉取'
@@ -314,7 +326,9 @@ async function submit() {
       <p class="admin-form-note">
         {{
           nowcoder
-            ? '匿名采集指定牛客竞赛题目，默认跳过已有题面。'
+            ? full
+              ? '先同步全部公开题目目录，再逐批补齐题面和样例。首次拉取可能需要数小时，中断后重新拉取会跳过已有题面。'
+              : '匿名采集指定牛客竞赛题目，默认跳过已有题面。'
             : luogu
               ? form.scope === 'problems'
                 ? '匿名采集指定 P 题目，保留原生难度和标签；默认跳过已有题面。'
