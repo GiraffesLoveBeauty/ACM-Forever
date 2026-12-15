@@ -482,6 +482,8 @@ print(task["status"], task["progress"], task["result"])
 
 `scope` 默认 `problems`，`language` 默认 `zh-CN`。指定题号时可使用 `refresh: true` 重新采集已有题面。服务按题号查询目录，详情接口通过 `tags`、`native_tags` 和 `native_limits` 返回相应数据。两种模式下，牛客返回 HTTP 403 或 429 时都会停止本次任务，任务结果的 `retry_after` 给出建议等待时间。已经保存的题面仍可在站内查看。
 
+牛客函数题的样例「返回值」保存到 `samples[].output`。若原站题目描述为空，采集器仅在输入描述、输出描述都有内容且至少有一组完整的非空样例时保存这些资料，并在题面中标明缺少描述。手动刷新时，这种页面不会覆盖已有完整题面。
+
 ### 洛谷公开 P 题库
 
 洛谷复用 `POST /api/admin/problems/sync` 和 `GET /api/tasks`，沿用管理员鉴权、首次改密限制、CSRF、202/409 与取消机制。本节参数独立于上文的 AtCoder/CF 比赛参数。Web 前端在成员题库和管理员题库展示原生分类，在采集页提供下述三种范围；main 已有的公开 P 题 AC 同步保持独立，训练任务使用独立的快照证据契约，始终保留真实 AC 时间未知的事实。

@@ -138,6 +138,69 @@ class NowcoderProblemTests(unittest.TestCase):
         self.assertNotIn("复制按钮附带的值", markup)
         self.assertNotIn("foreign script", markup)
 
+    def test_function_samples_use_return_value_as_output(self):
+        example = SAMPLE.replace("<h2>输出</h2>", "<h2>返回值</h2>")
+        _, body = parse_problem_page(problem(DESCRIPTION + example + example.replace("示例1", "示例2")), "330166")
+        self.assertEqual([s["output"] for s in body["samples"]], ["5\n", "5\n"])
+        self.assertEqual(body["samples"][1]["input"], "2\n  <3>  \n")
+        self.assertIn("结果是", body["samples"][0]["explanation"])
+        duplicate = example.replace("<h2>说明</h2>", "<h2>输出</h2>")
+        with self.assertRaisesRegex(ValueError, "样例 1"):
+            parse_problem_page(problem(DESCRIPTION + duplicate), "330166")
+
+    def test_empty_description_requires_both_io_sections_and_a_complete_example(self):
+        blank = '<div class="subject-question"><br /></div>'
+        inputs = '<h2>输入描述:</h2><pre><div>第一行是组数。</div></pre>'
+        outputs = '<h2>输出描述：</h2><pre>输出各组的答案。</pre>'
+        _, body = parse_problem_page(problem(blank + inputs + outputs + SAMPLE), "330166")
+        self.assertIn("原站未提供题目描述", body["statement_html"])
+        self.assertIn("第一行是组数。", body["statement_text"])
+        self.assertIn("输出各组的答案。", body["statement_text"])
+        self.assertEqual(body["samples"][0]["output"], "5\n")
+        for partial in [
+            SAMPLE, inputs + SAMPLE, outputs + SAMPLE, inputs + outputs,
+            inputs + outputs.replace("输出各组的答案。", "<br>") + SAMPLE,
+            inputs + outputs + SAMPLE.replace("5\r\n", " "),
+        ]:
+            with self.subTest(partial=partial), self.assertRaisesRegex(ValueError, "正文为空"):
+                parse_problem_page(problem(blank + partial), "330166")
+
+    def test_empty_description_accepts_only_recoverable_equations_as_io_content(self):
+        inputs = '<img src="https://hr.nowcoder.com/equation?tex=0%3Cn" alt="">'
+        outputs = '<img src="https://www.nowcoder.com/equation" alt="n+1">'
+        raw = problem(
+            '<div class="subject-question"><br></div>'
+            f'<h2>输入描述:</h2><pre><div>{inputs}</div></pre>'
+            f'<h2>输出描述:</h2><pre><span>{outputs}</span></pre>' + SAMPLE
+        )
+        _, body = parse_problem_page(raw, "330166")
+        self.assertIn(r"\(0<n\)", body["statement_text"])
+        self.assertIn(r"\(n+1\)", body["statement_html"])
+        self.assertEqual(body["samples"][0]["output"], "5\n")
+        for broken in [
+            raw.replace(inputs, '<img src="https://hr.nowcoder.com/equation?tex=%20">'),
+            raw.replace(outputs, outputs.replace("www.nowcoder.com", "www.nowcoder.com.example")),
+        ]:
+            with self.subTest(broken=broken), self.assertRaisesRegex(ValueError, "正文为空"):
+                parse_problem_page(broken, "330166")
+
+    def test_equations_without_alt_use_trusted_encoded_tex(self):
+        raw = problem(r'''<div class="subject-question">
+            <img src="https://www.nowcoder.com/equation?tex=10%5E9%2B7">
+            <img src="https://www.nowcoder.com/equation?tex=a+b">
+            <img src="https://hr.nowcoder.com/equation?tex=1%20%5Cle%20n%20%5C" alt="">
+            <img src="https://ac.nowcoder.com/equation?tex=0%3Cn" alt=" ">
+            <img src="https://www.nowcoder.com/equation?tex=unwanted" alt="preferred \">
+            <img src="https://www.nowcoder.com.example/equation?tex=foreign">
+            <img src="https://www.nowcoder.com/other?tex=wrongpath">
+        </div>''')
+        _, body = parse_problem_page(raw, "330166")
+        for formula in (r"\(10^9+7\)", r"\(a+b\)", r"\(1 \le n\)", r"\(0<n\)", r"\(preferred\)"):
+            self.assertIn(formula, body["statement_text"])
+        self.assertIn(r"\(0&lt;n\)", body["statement_html"])
+        for value in ("unwanted", "foreign", "wrongpath"):
+            self.assertNotIn(value, body["statement_text"])
+
     def test_untrusted_equation_images_are_not_interpreted(self):
         description = DESCRIPTION.replace(
             "https://www.nowcoder.com/equation?tex=x", "https://www.nowcoder.com.example/equation?tex=x",
