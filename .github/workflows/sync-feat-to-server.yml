@@ -129,6 +129,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          python3 feat/api/tools/package_recommendation_resources.py
           tar --exclude='node_modules' --exclude='.pnpm-store' --exclude='__pycache__' --exclude='./data' -czf "${ARCHIVE_NAME}" -C feat .
           test -s "${ARCHIVE_NAME}"
           tar -tzf "${ARCHIVE_NAME}" >/dev/null

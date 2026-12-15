@@ -191,6 +191,33 @@ class BankAPITests(unittest.IsolatedAsyncioTestCase):
     async def test_anonymous_denied(self):
         self.assertEqual((await self.client.get('/api/me/problems')).status_code,401)
 
+    async def test_unknown_ac_time_is_solved_with_current_index(self):
+        from feat.api.acm_api.database import connect_db
+        db = await connect_db(self.database)
+        try:
+            await db.execute("INSERT INTO submissions(user_qq_id,platform,problem_id,submit_time) VALUES(?,'atcoder','abc464_c',0)", (DEMO_QQ,))
+            await db.commit()
+        finally:
+            await db.close()
+        await self.login()
+        result = await self.query('scope=solved')
+        self.assertEqual(result['total'], 1)
+        self.assertEqual(result['items'][0]['ac_at'], 0)
+
+    async def test_recommendations_use_live_local_effective_labels(self):
+        await self.login()
+        response = await self.client.get('/api/me/recommendations?platform=atcoder')
+        self.assertEqual(response.status_code, 200, await response.get_json())
+        result = await response.get_json()
+        self.assertTrue(result['items'])
+        self.assertTrue(all(row['label_source'] == 'effective_tags' for row in result['items']))
+        auth = await (await self.client.get('/api/auth/me')).get_json()
+        row = result['items'][0]
+        feedback = await self.client.post('/api/me/recommendations/feedback',
+            headers={'X-CSRF-Token': auth['csrf_token']}, json={
+                'recommendation_id': result['recommendation_id'], 'problem_key': row['problem_key'], 'kind': 'skip'})
+        self.assertEqual(feedback.status_code, 200)
+
     async def test_real_saved_difference_label_is_searchable(self):
         await self.login();data=await self.query('labels=difference_array')
         self.assertTrue(any(p['problem_id']=='abc464_c' for p in data['items']))

@@ -5,7 +5,6 @@ from collections import Counter
 from pathlib import Path
 
 from annotation_api.adapter import digest
-from annotation_api.client import APIClient, CallError, Response
 from annotation_api.storage import atomic_json, now
 from .repository import data_root
 from tag_management.storage import Journal
@@ -251,6 +250,8 @@ class MockTranslationClient:
         self.calls = 0
 
     def call(self, messages, **kwargs):
+        from annotation_api.client import Response
+
         self.calls += 1
         request = json.loads(messages[1]["content"])
         segments = []
@@ -312,6 +313,9 @@ def translate(problem, *, root=None, config=None, client=None, mock=False, execu
             return {"problem_key": problem["problem_key"], "translation_status": "needs_review", "cache_hit": True,
                     "error": cached.get("error", "unknown_delivery"), "api_calls": 0}
         prepared = prepare_layout_request(problem, plan)
+        # Offline normalization uses language_plan without the optional AI SDK.
+        from annotation_api.client import APIClient, CallError
+
         owned = client is None
         client = client or (MockTranslationClient() if mock else APIClient(config))
         try:

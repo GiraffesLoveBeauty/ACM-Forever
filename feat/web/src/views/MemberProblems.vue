@@ -15,6 +15,7 @@ import ProblemTracker from '../components/ProblemTracker.vue';
 import ProblemDifficulty from '../components/ProblemDifficulty.vue';
 import AlgorithmTag from '../components/AlgorithmTag.vue';
 import ProblemTags from '../components/ProblemTags.vue';
+import PersonalRecommendations from '../components/PersonalRecommendations.vue';
 import { reviewLabels, sourceLabels } from '../lib/tag-management.js';
 const route = useRoute(),
   router = useRouter(),
@@ -213,6 +214,7 @@ watch(
         <h1><span class="bank-heading-dot" aria-hidden="true"></span>题库</h1>
         <p>寻找练习题，记录每一次 AC。</p>
       </div>
+      <PersonalRecommendations />
     </header>
     <div class="bank-toolbar">
       <nav class="member-problem-views" aria-label="题库视图">
@@ -471,9 +473,15 @@ watch(
   padding-top: 0;
 }
 .bank-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
   padding: 12px 0;
 }
 .bank-heading-copy {
+  flex: 1;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -497,7 +505,7 @@ watch(
   border-radius: 50%;
   background: var(--gh-link, var(--brand));
 }
-.bank-heading p {
+.bank-heading-copy p {
   margin: 0;
   color: var(--muted);
   font-size: 13px;

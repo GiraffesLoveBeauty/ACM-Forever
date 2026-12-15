@@ -404,6 +404,8 @@ async def connect_db(db_path):
     if "privacy_revision" not in columns:
         await db.execute("ALTER TABLE cf_practice_jobs ADD COLUMN privacy_revision INTEGER NOT NULL DEFAULT 0")
     await initialize_listing(db)
+    from .recommendation.repository import initialize as initialize_recommendations
+    await initialize_recommendations(db)
     await db.commit()
     return db
 

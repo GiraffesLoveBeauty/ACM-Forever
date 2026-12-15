@@ -413,6 +413,8 @@ def create_app(*, daily_problem_sync=False, member_sync=False, training_sync=Fal
         return response
 
     app.register_blueprint(api, url_prefix="/api")
+    from .acm_api.recommendation.routes import recommendation_api
+    app.register_blueprint(recommendation_api)
     app.register_blueprint(account_closure_api, url_prefix="/api")
     app.register_blueprint(bot_api, url_prefix="/internal/v1")
     app.register_blueprint(forum_api, url_prefix="/api")
