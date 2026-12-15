@@ -41,13 +41,13 @@ test('performance audit separates API and static resources in a disposable local
   page,
 }, info) => {
   test.setTimeout(90000);
-  await page.goto('/index.html');
+  await page.goto('/forum.html');
   const report = await audit({
     sites: [new URL(page.url()).origin],
     samples: 1,
     output: info.outputPath('performance.json'),
     executablePath: process.env.ACM_E2E_BROWSER,
-    scenarios: [{ path: '/index.html', ready: '.forum-post-card' }],
+    scenarios: [{ path: '/forum.html', ready: '.forum-post-card' }],
   });
   expect(report.pages.length).toBeGreaterThanOrEqual(4);
   expect(report.pages.every((row) => !row.error && row.readable > 0)).toBe(true);
@@ -93,13 +93,13 @@ test('business API errors cannot pass the CLI when documents and independent pro
       expect(result.code).toBe(1);
       const report = JSON.parse(await readFile(output, 'utf8'));
       const failures = report.pages.filter((row) =>
-        ['/index.html', '/leaderboard.html'].includes(row.path),
+        ['/forum.html', '/leaderboard.html'].includes(row.path),
       );
       expect(failures).toHaveLength(4);
       expect(failures.every((row) => row.error && row.readable == null)).toBe(true);
       expect(
         report.summary
-          .filter((row) => ['/index.html', '/leaderboard.html'].includes(row.path))
+          .filter((row) => ['/forum.html', '/leaderboard.html'].includes(row.path))
           .every((row) => row.readable.success === 0),
       ).toBe(true);
       expect(report.probes.every((row) => !row.error)).toBe(true);

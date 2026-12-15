@@ -12,6 +12,7 @@ from .auth_service import verify_password
 from .account_lifecycle_service import require_active_user, require_web_actor
 from .cf_client import cf_request, CFUnavailable
 from .crawler import Crawler
+from . import member_credentials
 
 BINDING_FIELDS = {
     "cf": ("cf_handle", "codeforces"), "codeforces": ("cf_handle", "codeforces"),
@@ -19,6 +20,19 @@ BINDING_FIELDS = {
     "nowcoder": ("nowcoder_id", "nowcoder"), "cjlu": ("cjlu_username", "cjlu"),
 }
 LABELS = {"codeforces": "Codeforces", "luogu": "洛谷", "atcoder": "AtCoder", "nowcoder": "牛客", "cjlu": "校 OJ"}
+
+# 允许网页自助核验归属的平台（验证码写在公开资料的可读字段里）。
+SELF_SERVICE_PLATFORMS = {"codeforces", "atcoder"}
+# 各平台存放验证码的公开字段（用于提示文案与校验）。
+VERIFICATION_FIELDS = {
+    "codeforces": "First name（名字）或 Organization（组织）",
+    "atcoder": "Affiliation（所属）",
+}
+
+
+def verification_alias(platform):
+    """account_bind_verifications 里 codeforces 用短别名 cf。"""
+    return "cf" if platform == "codeforces" else platform
 
 class BindingError(Exception):
     def __init__(self, message, code="binding_conflict", status=409):
@@ -87,7 +101,7 @@ async def apply_binding(db, qq_id, platform, account, *, expected=None, actor=No
 
 
 async def reserve(db, qq_id, platform, action, *, identity=None):
-    now = int(time.time()); gap = {"verification": 30, "confirm": 3, "unbind": 3, "sync": 60}[action]
+    now = int(time.time()); gap = {"verification": 30, "confirm": 3, "unbind": 3, "sync": 60, "credential": 3}[action]
     await db.execute("BEGIN IMMEDIATE")
     await require_active_user(db, qq_id)
     if identity is not None:
@@ -123,13 +137,39 @@ async def validate_account(platform, account):
     return normalize_account(platform, message)
 
 
+async def _atcoder_affiliation(session, handle):
+    """读取 AtCoder 公开主页的 Affiliation 字段；404 返回 None。"""
+    import urllib.parse
+
+    url = "https://atcoder.jp/users/" + urllib.parse.quote(handle, safe="")
+    headers = {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/120.0 Safari/537.36",
+        "Accept": "text/html,application/xhtml+xml",
+    }
+    async with session.get(url, headers=headers, timeout=15) as response:
+        if response.status == 404:
+            return None
+        response.raise_for_status()
+        html = await response.text()
+    match = re.search(r"<th[^>]*>\s*Affiliation\s*</th>\s*<td[^>]*>(.*?)</td>", html, re.S | re.I)
+    if not match:
+        return ""
+    return re.sub(r"<[^>]+>", " ", match.group(1))
+
+
 async def verify_ownership(platform, account, code):
-    # CF's API fields are editable profile data, unlike comments elsewhere in profile HTML.
-    if platform != "codeforces":
+    # CF 走官方 API；AtCoder 读用户主页里可自由编辑的 Affiliation 字段。
+    if platform not in SELF_SERVICE_PLATFORMS:
         raise BindingError("该平台的网页归属验证尚未开放，请联系管理员。", "verification_unavailable", 503)
     engine = getattr(current_app, "sync_engine", None)
     config = engine._crawler_config() if engine else {}
     gate = current_app.config.setdefault("BINDING_NETWORK_GATE", asyncio.Semaphore(4))
+    if platform == "atcoder":
+        async with gate, asyncio.timeout(20), aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
+            affiliation = await _atcoder_affiliation(session, account)
+        if affiliation is None:
+            raise BindingError("无法确认目标账号，请重新申请验证。", "account_not_found", 400)
+        return code.casefold() in affiliation.casefold()
     async with gate, asyncio.timeout(20), aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as session:
         users = await cf_request(session, "user.info", {"handles": account}, config)
     if not isinstance(users, list) or not users or str(users[0].get("handle", "")).casefold() != account.casefold():
@@ -139,8 +179,9 @@ async def verify_ownership(platform, account, code):
 
 async def create_verification(db, qq_id, platform, data, *, identity=None):
     platform, field, _ = platform_spec(platform)
-    if platform != "codeforces":
+    if platform not in SELF_SERVICE_PLATFORMS:
         raise BindingError("该平台暂仅支持查看绑定，请联系管理员修改。", "verification_unavailable", 503)
+    alias = verification_alias(platform)
     account = normalize_account(platform, data.get("account"))
     await reserve(db, qq_id, platform, "verification", identity=identity)
     previous = await snapshot(db, qq_id, platform)
@@ -160,8 +201,8 @@ async def create_verification(db, qq_id, platform, data, *, identity=None):
         await require_web_actor(db, identity)
     if await snapshot(db, qq_id, platform) != previous:
         raise BindingError("绑定已变化，请重新申请。", "binding_changed")
-    await db.execute("DELETE FROM account_bind_verifications WHERE qq_id=? AND platform IN ('cf','codeforces')", (qq_id,))
-    await db.execute("INSERT INTO account_bind_verifications(qq_id,platform,account,verification_code,created_at,expires_at,verification_id,expected_binding,binding_version,validated_at) VALUES(?,?,?,?,?,?,?,?,?,0)", (qq_id, "cf", account, code, now, now + 600, identifier, previous[0], previous[1]))
+    await db.execute("DELETE FROM account_bind_verifications WHERE qq_id=? AND platform=?", (qq_id, alias))
+    await db.execute("INSERT INTO account_bind_verifications(qq_id,platform,account,verification_code,created_at,expires_at,verification_id,expected_binding,binding_version,validated_at) VALUES(?,?,?,?,?,?,?,?,?,0)", (qq_id, alias, account, code, now, now + 600, identifier, previous[0], previous[1]))
     await db.commit()
     try:
         account = await validate_account(platform, account)
@@ -172,18 +213,23 @@ async def create_verification(db, qq_id, platform, data, *, identity=None):
     await require_active_user(db, qq_id)
     if identity is not None:
         await require_web_actor(db, identity)
-    pending = await row(db, "SELECT verification_id FROM account_bind_verifications WHERE qq_id=? AND platform='cf'", (qq_id,))
+    pending = await row(db, "SELECT verification_id FROM account_bind_verifications WHERE qq_id=? AND platform=?", (qq_id, alias))
     if not pending or pending["verification_id"] != identifier or await snapshot(db, qq_id, platform) != previous:
         raise BindingError("验证已被新操作替代，请重新申请。", "verification_changed")
     await db.execute("UPDATE account_bind_verifications SET account=?,validated_at=? WHERE qq_id=? AND verification_id=?", (account, int(time.time()), qq_id, identifier))
     await db.commit()
-    return {"verification_id": identifier, "account": account, "code": code, "expires_at": now + 600, "instructions": "将验证码保存到 Codeforces 设置中的 First name（名字）或 Organization（组织），保存后点击确认验证。不需要提供 OJ 密码。"}
+    return {"verification_id": identifier, "account": account, "code": code, "expires_at": now + 600,
+            "field": VERIFICATION_FIELDS.get(platform, "公开资料"),
+            "instructions": f"将验证码保存到 {LABELS.get(platform, platform)} 设置中的 "
+                            f"{VERIFICATION_FIELDS.get(platform, '公开资料')}，保存后点击确认验证。"
+                            "不需要提供 OJ 密码。"}
 
 
 async def confirm_verification(db, qq_id, platform, data, *, identity=None):
     platform, _, _ = platform_spec(platform)
     await reserve(db, qq_id, platform, "confirm", identity=identity)
-    pending = await row(db, "SELECT * FROM account_bind_verifications WHERE qq_id=? AND platform=?", (qq_id, "cf" if platform == "codeforces" else platform))
+    alias = verification_alias(platform)
+    pending = await row(db, "SELECT * FROM account_bind_verifications WHERE qq_id=? AND platform=?", (qq_id, alias))
     if not pending or not pending["validated_at"] or not pending["verification_id"] or pending["verification_id"] != data.get("verification_id") or pending["expires_at"] <= int(time.time()):
         raise BindingError("验证已过期或被替换，请重新申请。", "verification_expired")
     expected = (pending["expected_binding"] or "", pending["binding_version"])
@@ -197,7 +243,7 @@ async def confirm_verification(db, qq_id, platform, data, *, identity=None):
     await require_active_user(db, qq_id)
     if identity is not None:
         await require_web_actor(db, identity)
-    fresh = await row(db, "SELECT verification_id,expires_at FROM account_bind_verifications WHERE qq_id=? AND platform=?", (qq_id, "cf" if platform == "codeforces" else platform))
+    fresh = await row(db, "SELECT verification_id,expires_at FROM account_bind_verifications WHERE qq_id=? AND platform=?", (qq_id, alias))
     if not fresh or fresh["verification_id"] != pending["verification_id"] or fresh["expires_at"] <= int(time.time()):
         raise BindingError("验证已被替换或过期。", "verification_changed")
     if expected[0]:
@@ -277,7 +323,7 @@ async def bindings_summary(db, qq_id):
             "label": LABELS[platform],
             "account": account,
             "binding_status": "pending" if pending else "bound" if account else "unbound",
-            "self_service": platform == "codeforces",
+            "self_service": platform in SELF_SERVICE_PLATFORMS,
             "sync_status": status,
             "sync_enabled": not restricted,
             "last_success_at": state["last_success_at"] if state else 0,
@@ -290,6 +336,7 @@ async def bindings_summary(db, qq_id):
     for item in result:
         provenance = await row(db, "SELECT source,owner_verified_at,existence_status FROM binding_provenance WHERE qq_id=? AND platform=? AND binding_version=? AND account_canonical=?", (qq_id, item["platform"], user[platform_spec(item["platform"])[2]], item["account"].casefold()))
         item["provenance"] = dict(provenance) if provenance else None
+        item["credential_set"] = bool(await member_credentials.get_secret(db, qq_id, item["platform"]))
     return result
 
 async def record_provenance(db, qq_id, platform, source, *, actor=None, batch_id=None, now=None):

@@ -37,12 +37,6 @@ export function codeforcesTagName(raw) {
   return names.get(raw.trim().toLowerCase()) || raw.trim();
 }
 
-function tagGroup(key) {
-  if (key === 'interactive' || key === 'communication' || key === '*special') return 'special';
-  if (key === 'schedules') return 'strategy';
-  return algorithmCategory(key).category;
-}
-
 export function codeforcesTagCategories(tags = []) {
   const itemsByGroup = new Map();
   const seen = new Set();
@@ -52,7 +46,7 @@ export function codeforcesTagCategories(tags = []) {
     const key = id.toLowerCase();
     if (!id || seen.has(key)) continue;
     seen.add(key);
-    const group = tagGroup(key);
+    const group = algorithmCategory(key).category;
     if (!itemsByGroup.has(group)) itemsByGroup.set(group, []);
     itemsByGroup.get(group).push({
       id,

@@ -79,7 +79,7 @@ watch([page, unreadOnly], load, { immediate: true });
 </script>
 <template>
   <main class="community-main forum-feedback-page">
-    <RouterLink class="forum-back-link" to="/index.html">← 返回论坛</RouterLink>
+    <RouterLink class="forum-back-link" to="/forum.html">← 返回论坛</RouterLink>
     <section class="community-panel">
       <div class="panel-heading">
         <div>

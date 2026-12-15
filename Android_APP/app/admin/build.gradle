@@ -19,7 +19,8 @@ def moduleMetadata = tasks.register('writeModuleMetadata') {
         out.setText(groovy.json.JsonOutput.toJson([id:'admin', api:1, versionCode:code, kind:'native', splitName:'admin']), 'UTF-8')
     }
 }
-android.sourceSets.main.assets.srcDir(layout.buildDirectory.dir('generated/module-assets'))
+android.sourceSets.debug.assets.srcDir(layout.buildDirectory.dir('generated/module-assets'))
+android.sourceSets.release.assets.srcDir(layout.buildDirectory.dir('generated/module-assets'))
 tasks.named('preBuild') { dependsOn moduleMetadata }
 
 def previewMetadata = tasks.register('writePreviewModuleMetadata') {

@@ -17,7 +17,12 @@ export async function loadSfc(file) {
   const target = resolve(compiled, `${modules.size}.mjs`);
   modules.set(path, pathToFileURL(target).href);
   const { descriptor } = parse(await readFile(path, 'utf8'), { filename: path });
-  let source = compileScript(descriptor, { id: file, inlineTemplate: true }).content;
+  // Keep static markup traversable instead of inserting opaque #static HTML nodes.
+  let source = compileScript(descriptor, {
+    id: file,
+    inlineTemplate: true,
+    templateOptions: { compilerOptions: { hoistStatic: false } },
+  }).content;
   const imports = [...source.matchAll(/from (['"])(\.[^'"]+)\1/g)];
   for (const match of imports) {
     const imported = resolve(dirname(path), match[2]);

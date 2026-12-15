@@ -30,7 +30,8 @@ public final class LoginUpdateActivity extends Activity {
         notes=text("",14);body.addView(notes);
         check=button(body,"检查更新",()->updates.check(true));download=button(body,"下载安装包",()->updates.openDownload(this));install=button(body,"安装新版",()->updates.install(this));cancel=button(body,"取消下载",updates::cancelDownload);
         modules=new CheckBox(this);modules.setText(R.string.update_acquired_modules);modules.setMinHeight(dp(48));body.addView(modules);modules.setOnCheckedChangeListener((view,value)->{if(!painting)ModuleStore.updateTogether(this,value);});
-        body.addView(text("模块下载失败时，可取消勾选后重试安装基础包。旧模块文件和设置会保留，不匹配的原生模块需登录后更新。",12));
+        if(OfflineModules.bundled(this))modules.setVisibility(View.GONE);
+        body.addView(text(OfflineModules.bundled(this)?"完整 APK 已包含所有配套模块；只衔接已启用模块，未启用的继续保持关闭。无需连接业务服务器或单独下载模块。":"模块下载失败时，可取消勾选后重试安装基础包。旧模块文件和设置会保留，不匹配的原生模块需登录后更新。",12));
         source=text("",12);source.setTextIsSelectable(true);body.addView(source);
         reset=button(body,"恢复默认更新源",()->{updates.source("");updates.check(true);});
         body.addView(text("默认优先 Gitee，不可用时尝试 GitHub。仅安装包名、版本、哈希及签名均通过校验的正式版，安装由 Android 系统确认。",12));

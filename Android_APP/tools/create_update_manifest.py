@@ -16,14 +16,14 @@ MAX_BYTES = 150 * 1024 * 1024
 
 def bundled_history(apk, expected):
     with ZipFile(apk) as archive:
-        if any(name.lower().endswith(".apk") for name in archive.namelist()):
-            raise ValueError("A distribution APK must not bundle another APK")
         entry = archive.getinfo("assets/releases/history.json")
         if entry.file_size > 131072:
             raise ValueError("Bundled release history exceeds 128 KiB")
         history = json.loads(archive.read(entry).decode("utf-8"))
     if history != expected:
         raise ValueError("APK contains a different release history from the source")
+    from offline_bundle import verify
+    verify(apk)
     return history
 
 
@@ -85,6 +85,12 @@ def manifest_for(apk, metadata, history, *, tag, repository, server, notes, chan
         result["apkPath"] = "/api/admin/android/releases/" + tag + "/apk"
     if certificate is not None:
         result["signingCertificateSha256"] = certificate
+    from offline_bundle import verify
+    embedded=verify(apk)
+    if embedded is not None:
+        verify(apk,result);result['modulesEmbedded']=True
+        if preview:result['modulesPath']='/api/admin/android/releases/'+tag+'/modules'
+        else:result['modulesUrl']=server.rstrip('/')+'/'+repository+'/releases/download/'+tag+'/modules.json'
     if len(json.dumps(result, ensure_ascii=False).encode("utf-8")) > 32768:
         raise ValueError("Manifest exceeds the Android client's 32 KiB limit")
     return result
@@ -110,6 +116,7 @@ def main():
         parser.add_argument("--" + option, required=True)
     parser.add_argument("--channel", choices=("preview", "release"), required=True)
     parser.add_argument("--certificate", required=True, help="Pinned SHA-256 of the signing certificate")
+    parser.add_argument("--staging-only", action="store_true", help="Intermediate module build only; never publish this unbundled artifact")
     parser.add_argument("--history", default=str(Path(__file__).resolve().parents[1]
                         / "app/app/src/main/assets/releases/history.json"))
     parser.add_argument("--credits", default=str(Path(__file__).resolve().parents[1]
@@ -129,6 +136,9 @@ def main():
                             server=args.server, notes=os.environ.get("RELEASE_NOTES", ""), channel=args.channel, certificate=certificate)
     tree = subprocess.run([args.aapt, "dump", "xmltree", str(apk), "AndroidManifest.xml"], check=True, capture_output=True).stdout.decode("utf-8")
     verify_embedded_distribution(tree, manifest)
+    from offline_bundle import required
+    if required(metadata['versionName']) and not manifest.get('modulesEmbedded') and not args.staging_only:
+        raise ValueError('Only the complete offline APK may be distributed from 1.0.6 onward')
     destination = Path(args.output_dir).resolve()
     destination.mkdir(parents=True, exist_ok=True)
     filename = "acmforever-" + metadata["versionName"] + ("-preview." + str(manifest["previewRevision"]) if args.channel == "preview" else "") + ".apk"

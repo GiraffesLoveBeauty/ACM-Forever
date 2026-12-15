@@ -13,6 +13,7 @@ final class CommunityCover extends LinearLayout {
     CommunityCover(Context context,String source,boolean thumbnail){
         super(context);this.thumbnail=thumbnail;api=((AcmApplication)context.getApplicationContext()).api();address=api.communityImageUrl(source);setOrientation(VERTICAL);
         image=new ImageView(context);image.setScaleType(thumbnail?ImageView.ScaleType.CENTER_CROP:ImageView.ScaleType.FIT_CENTER);image.setContentDescription("放大查看话题封面");addView(image,new LayoutParams(-1,MobileStyle.dp(context,thumbnail?150:210)));
+        image.setOutlineProvider(new android.view.ViewOutlineProvider(){@Override public void getOutline(android.view.View view,Outline outline){outline.setRoundRect(0,0,view.getWidth(),view.getHeight(),MobileStyle.dp(context,6));}});image.setClipToOutline(true);
         state=new TextView(context);state.setText("正在加载封面…");state.setTextColor(MobileStyle.MUTED);addView(state);setPadding(0,MobileStyle.dp(context,8),0,MobileStyle.dp(context,8));
         image.setOnClickListener(v->{long now=android.os.SystemClock.elapsedRealtime();if(bitmap==null||now-lastOpen<700)return;lastOpen=now;context.startActivity(new Intent(context,ImagePreviewActivity.class).putExtra("url",address));});
     }

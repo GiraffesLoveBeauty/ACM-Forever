@@ -383,7 +383,10 @@ def create_app(*, daily_problem_sync=False, member_sync=False, training_sync=Fal
         response.headers.setdefault("X-Content-Type-Options", "nosniff")
         response.headers.setdefault("X-Frame-Options", "DENY")
         response.headers.setdefault("Referrer-Policy", "no-referrer")
-        problem_images = " https://*.codeforces.com https://codeforces.com https://img.atcoder.jp https://atcoder.jp https://www.luogu.com.cn https://cdn.luogu.com.cn" if request.path == "/problem.html" else ""
+        problem_images = (
+            " https://*.codeforces.com https://codeforces.com https://img.atcoder.jp https://atcoder.jp"
+            " https://www.luogu.com.cn https://cdn.luogu.com.cn https://uploadfiles.nowcoder.com"
+        ) if request.path == "/problem.html" else ""
         response.headers.setdefault(
             "Content-Security-Policy",
             "default-src 'self'; base-uri 'self'; object-src 'none'; "
@@ -410,6 +413,8 @@ def create_app(*, daily_problem_sync=False, member_sync=False, training_sync=Fal
         return response
 
     app.register_blueprint(api, url_prefix="/api")
+    from .acm_api.recommendation.routes import recommendation_api
+    app.register_blueprint(recommendation_api)
     app.register_blueprint(account_closure_api, url_prefix="/api")
     app.register_blueprint(bot_api, url_prefix="/internal/v1")
     app.register_blueprint(forum_api, url_prefix="/api")
@@ -427,13 +432,13 @@ def create_app(*, daily_problem_sync=False, member_sync=False, training_sync=Fal
 
 
 _PUBLIC_PAGES = {
-    "account-closure.html", "index.html", "login.html", "post.html", "wiki.html", "forum-moderation.html",
+    "account-closure.html", "index.html", "forum.html", "login.html", "post.html", "wiki.html", "forum-moderation.html",
     "change-password.html", "home.html", "admin.html", "notifications.html", "my-post.html",
     "leaderboard.html", "training-tasks.html", "challenge.html", "reviews.html", "problem-bank.html", "my-problems.html", "problem.html",
     "submissions.html", "workspace.html", "contest-review.html", "member.html", "compose.html",
     "tasks.html", "settings.html", "cf-practice.html", "auth-unavailable.html", "forbidden.html",
 }
-_ANONYMOUS_PAGES = {"account-closure.html", "wiki.html", "index.html", "login.html", "post.html", "leaderboard.html", "auth-unavailable.html", "forbidden.html"}
+_ANONYMOUS_PAGES = {"account-closure.html", "wiki.html", "index.html", "forum.html", "login.html", "post.html", "leaderboard.html", "auth-unavailable.html", "forbidden.html"}
 _ADMIN_PAGES = {"admin.html", "member.html", "tasks.html", "settings.html", "forum-moderation.html", "cf-practice.html"}
 _RETIRED_PAGES = {"reviews.html", "submissions.html", "workspace.html"}
 _LEGACY_ADMIN_PAGES = {"member.html": "members", "problem-bank.html": "problems", "settings.html": "settings", "forum-moderation.html": "moderation", "cf-practice.html": "cf-practice"}

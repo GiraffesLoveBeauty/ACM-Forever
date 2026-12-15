@@ -10,7 +10,7 @@ import re
 import time
 import urllib.parse
 import weakref
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 import aiohttp
@@ -302,12 +302,131 @@ class Crawler:
         return await fetch_history(session, user_row, start_timestamp, db, config)
 
     @staticmethod
+    async def _fetch_luogu_records(session, uid, start_timestamp, config, max_pages=200):
+        """抓洛谷记录列表页（服务端渲染的 lentille-context JSON）。
+
+        返回带 submitTime 与 difficulty 的 AC 记录；比练习页快照多出时间维度。
+        """
+        if not uid:
+            return []
+        cookie = (config or {}).get("luogu_cookie") or ""
+        try:
+            interval = float((config or {}).get("luogu_request_interval", 2.0) or 0)
+        except (TypeError, ValueError):
+            interval = 2.0
+        ua = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+              "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36")
+        quoted = urllib.parse.quote(uid, safe="")
+        records, seen, total = [], set(), None
+        for page in range(1, max(1, int(max_pages)) + 1):
+            url = f"https://www.luogu.com.cn/record/list?user={quoted}&page={page}&status=12"
+            headers = {
+                "User-Agent": ua,
+                "Accept": "text/html,application/xhtml+xml",
+                "Referer": f"https://www.luogu.com.cn/user/{quoted}",
+            }
+            if cookie:
+                headers["Cookie"] = cookie
+            try:
+                async with session.get(url, headers=headers, timeout=30) as response:
+                    if response.status != 200:
+                        break
+                    html = await response.text()
+            except (aiohttp.ClientError, asyncio.TimeoutError):
+                break
+            match = re.search(
+                r'<script id="lentille-context" type="application/json">(.*?)</script>',
+                html, re.S,
+            )
+            if not match:
+                break
+            try:
+                payload = json.loads(match.group(1))
+            except ValueError:
+                break
+            block = ((payload.get("data") or {}).get("records") or {})
+            rows = block.get("result") or []
+            if total is None:
+                total = int(block.get("count") or 0)
+            if not rows:
+                break
+            stop = False
+            for row in rows:
+                submitted_at = int(row.get("submitTime") or 0)
+                if submitted_at <= 0:
+                    continue
+                if submitted_at < start_timestamp:
+                    stop = True
+                    break
+                problem = row.get("problem") or {}
+                pid = str(problem.get("pid") or "")
+                if not pid or pid in seen:
+                    continue
+                seen.add(pid)
+                try:
+                    difficulty = int(problem.get("difficulty") or 0)
+                except (TypeError, ValueError):
+                    difficulty = 0
+                records.append({
+                    "problem_id": pid,
+                    "problem_name": problem.get("name") or pid,
+                    "problem_rating": luogu_difficulty_map.get(difficulty, "未知"),
+                    "problem_url": f"https://www.luogu.com.cn/problem/{pid}",
+                    "submit_time": submitted_at,
+                })
+            if stop:
+                break
+            if total and page * max(1, len(rows)) >= total:
+                break
+            await asyncio.sleep(max(0.0, interval))
+        return records
+
+    @staticmethod
     async def fetch_luogu_submission(session, user_row, start_timestamp, db, config):
         if submission_sync_paused("luogu", config):
             LOG.info("[同步模块] 洛谷用户过题记录同步已暂停，保留已有记录。")
             return SYNC_PAUSED
         from .luogu_user_sync import sync_public_practice
         from .luogu_client import LuoguUnavailable, request_failure
+        # 配置了 Cookie + CSRF 时，记录列表接口能给出每题提交时间与难度，
+        # 优先用它，避免练习页快照缺时间戳导致做题墙空白。
+        config = config or {}
+        if config.get("luogu_cookie"):
+            try:
+                records = await Crawler._fetch_luogu_records(
+                    session, str(user_row["luogu_id"] or "").strip(), start_timestamp, config
+                )
+            except Exception as error:  # 记录页失败时回退到练习页快照
+                LOG.warning("[同步模块] 洛谷记录页同步失败，回退练习页快照：%s", error)
+                records = None
+            if records:
+                await db.executemany(
+                    "INSERT INTO submissions"
+                    " (user_qq_id, platform, problem_id, problem_name, problem_rating, problem_url, tags, submit_time)"
+                    " VALUES (?,?,?,?,?,?,'',?)"
+                    " ON CONFLICT(user_qq_id, platform, problem_id) DO UPDATE SET"
+                    " submit_time=CASE WHEN excluded.submit_time>0 THEN excluded.submit_time"
+                    "                  ELSE submissions.submit_time END,"
+                    " problem_rating=CASE WHEN COALESCE(excluded.problem_rating,'')<>''"
+                    "                    THEN excluded.problem_rating ELSE submissions.problem_rating END,"
+                    " problem_name=COALESCE(NULLIF(excluded.problem_name,''), submissions.problem_name),"
+                    " problem_url=COALESCE(NULLIF(excluded.problem_url,''), submissions.problem_url)",
+                    [
+                        (
+                            user_row["qq_id"],
+                            "luogu",
+                            item["problem_id"],
+                            item["problem_name"],
+                            item["problem_rating"],
+                            item["problem_url"],
+                            int(item["submit_time"] or 0),
+                        )
+                        for item in records
+                    ],
+                )
+                await db.commit()
+                LOG.info("[同步模块] 洛谷记录接口写入 %s 条（含提交时间）", len(records))
+                return len(records)
         try:
             return await sync_public_practice(session, user_row, db, config)
         except (aiohttp.ClientError, asyncio.TimeoutError, LuoguUnavailable, ValueError) as error:
@@ -337,7 +456,10 @@ class Crawler:
     @staticmethod
     def _parse_nowcoder_time(time_str: str):
         try:
-            dt = datetime.strptime(time_str, "%Y-%m-%d %H:%M:%S").replace(tzinfo=ZoneInfo("Asia/Shanghai"))
+            # 固定 +08:00，避免依赖系统 tzdata（Windows 上常缺失 ZoneInfo 数据）。
+            dt = datetime.strptime(time_str, "%Y-%m-%d %H:%M:%S").replace(
+                tzinfo=timezone(timedelta(hours=8))
+            )
             return int(dt.timestamp())
         except Exception:
             return None
@@ -654,7 +776,7 @@ class Crawler:
             return None
 
     @staticmethod
-    async def _fetch_recent_luogu_ac(session, user_row, since_timestamp, limit, config):
+    async def _fetch_recent_luogu_ac(session, user_row, since_timestamp, limit, config, max_pages=3):
         uid = (user_row["luogu_id"] or "").strip()
         cookie, csrf = config.get("luogu_cookie"), config.get("luogu_csrf_token")
         if not uid:
@@ -665,7 +787,7 @@ class Crawler:
         headers = {"User-Agent": "Mozilla/5.0", "Cookie": cookie, "x-csrf-token": csrf}
         result, seen = [], set()
         try:
-            for page in range(1, 4):
+            for page in range(1, max(1, int(max_pages)) + 1):
                 url = f"https://www.luogu.com.cn/record/list?user={urllib.parse.quote(uid)}&page={page}&status=12&_contentOnly=1"
                 data = await _fetch_luogu_json(session, url, headers, 15)
                 try:

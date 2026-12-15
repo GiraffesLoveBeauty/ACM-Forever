@@ -1,4 +1,4 @@
-"""Collect public AtCoder, Codeforces and Luogu problems."""
+"""Collect public AtCoder, Codeforces, Luogu and Nowcoder problems."""
 
 import asyncio
 import hashlib
@@ -20,6 +20,7 @@ from .contest_metadata import contest_metadata, refresh_contests, save_contests
 from .cf_contest_catalog import complete_cf_catalog, save_cf_contest_catalog
 from .problem_time import time_options, filter_collection_time
 from .atcoder_difficulty import MODELS_URL, apply_models
+from .nowcoder_sync import NowcoderSync, sync_options as nowcoder_options
 
 ATCODER_CATALOG_URL = "https://kenkoooo.com/atcoder/resources/problems.json"
 DAILY_STATEMENT_LIMIT = 100
@@ -34,8 +35,10 @@ def sync_options(data):
     if platform == "luogu":
         from .luogu_sync import sync_options as luogu_options
         return luogu_options(data)
+    if platform == "nowcoder":
+        return nowcoder_options(data)
     if platform not in ("atcoder", "codeforces"):
-        raise ValueError("题面采集支持 atcoder、codeforces 和 luogu")
+        raise ValueError("题面采集支持 atcoder、codeforces、luogu 和 nowcoder")
     scope = data.get("scope", "contest")
     if scope not in ("contest", "platform"):
         raise ValueError("scope 必须为 contest（单场比赛）或 platform（整个平台）")
@@ -202,6 +205,7 @@ class ProblemSync:
         self.config = config or {}
         self._request_lock = asyncio.Lock()
         self._next_request_at = 0.0
+        self._nowcoder = NowcoderSync()
 
     async def download(self, session, url):
         if url.startswith("https://codeforces.com/"):
@@ -247,6 +251,9 @@ class ProblemSync:
                 timeout=aiohttp.ClientTimeout(total=30),
                 headers={"User-Agent": "ACM-Forever-DataCollector/0.1"},
             ) as http:
+                if options["platform"] == "nowcoder":
+                    await self._nowcoder.collect(db, http, options, task)
+                    return
                 if full and options["platform"] == "atcoder":
                     items = atcoder_catalog_metadata(json.loads((await self.download(http, ATCODER_CATALOG_URL)).decode("utf-8-sig")))
                 elif full:

@@ -475,7 +475,7 @@ onBeforeUnmount(() => {
 <template>
   <main class="compose-main">
     <div class="compose-topline">
-      <RouterLink to="/index.html">← 返回论坛</RouterLink
+      <RouterLink to="/forum.html">← 返回论坛</RouterLink
       ><span class="compose-save-state" role="status">{{ message }}</span>
     </div>
     <div v-if="recoveryCandidate" class="compose-recovery" role="status">

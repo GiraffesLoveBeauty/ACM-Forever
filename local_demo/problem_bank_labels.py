@@ -64,7 +64,7 @@ def filter_bank(records, options):
     for row in records:
         if options['platform'] != 'all' and row['platform'] != options['platform']:
             continue
-        if options['scope'] == 'solved' and not row.get('ac_at'):
+        if options['scope'] == 'solved' and row.get('ac_at') is None:
             continue
         if options['state'] == 'favorite' and not row.get('is_favorite'):
             continue
@@ -94,7 +94,7 @@ def filter_bank(records, options):
 
 def register_problem_bank_labels(app, labels):
     from quart import jsonify, request
-    from feat.api.acm_api.backend_api import _PROBLEM_QUERY, get_db, member_required
+    from feat.api.acm_api.backend_api import get_db, member_required
 
     @member_required
     async def effective_problem_bank():
@@ -106,19 +106,18 @@ def register_problem_bank_labels(app, labels):
         owner = request.web_identity['qq_id']
         db = await get_db()
         try:
-            query = ('SELECT p.*, ac.ac_at FROM (' + _PROBLEM_QUERY + ') p LEFT JOIN '
-                     '(SELECT platform,problem_id,MAX(submit_time) AS ac_at FROM submissions '
-                     'WHERE user_qq_id=? GROUP BY platform,problem_id) ac '
-                     'ON ac.platform=p.platform AND ac.problem_id=p.problem_id WHERE 1=1')
-            params = [owner, owner]
+            query = ('SELECT p.*, m.ac_at, COALESCE(m.is_favorite,0) AS is_favorite '
+                     'FROM problem_listing p LEFT JOIN member_problem_index m '
+                     'ON m.owner=? AND m.platform=p.platform AND m.id_key=p.id_key WHERE p.is_public=1')
+            params = [owner]
             if options['platform'] != 'all':
                 query += ' AND p.platform=?'
                 params.append(options['platform'])
             if options['scope'] == 'solved':
-                query += ' AND ac.ac_at IS NOT NULL'
+                query += ' AND m.ac_at IS NOT NULL'
             if options['state'] == 'favorite':
-                query += ' AND p.is_favorite=1'
-            query += (' ORDER BY ac.ac_at DESC,p.platform,p.problem_id' if options['scope'] == 'solved'
+                query += ' AND m.is_favorite=1'
+            query += (' ORDER BY m.ac_at DESC,p.platform,p.problem_id' if options['scope'] == 'solved'
                       else ' ORDER BY CAST(p.problem_rating AS INTEGER),p.platform,p.problem_id')
             async with db.execute(query, params) as cursor:
                 records = [dict(row) for row in await cursor.fetchall()]

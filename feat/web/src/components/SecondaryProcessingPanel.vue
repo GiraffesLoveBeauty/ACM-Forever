@@ -195,10 +195,15 @@ watch(
 }
 .secondary-tag {
   display: grid;
-  gap: 4px;
+  grid-template-columns: 7px minmax(0, 1fr);
+  gap: 4px 7px;
   padding: 10px 15px;
 }
+.secondary-tag::before {
+  grid-row: span 2;
+}
 .secondary-tag small {
+  grid-column: 2;
   font-size: 11px;
   opacity: 0.8;
 }

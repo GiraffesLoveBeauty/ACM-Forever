@@ -123,6 +123,7 @@ export function renderProblemContent(detail, doc = document) {
         !(
           url.hostname === 'codeforces.com' ||
           url.hostname.endsWith('.codeforces.com') ||
+          (detail.platform === 'nowcoder' && url.hostname === 'uploadfiles.nowcoder.com') ||
           ['atcoder.jp', 'img.atcoder.jp', 'www.luogu.com.cn', 'cdn.luogu.com.cn'].includes(
             url.hostname,
           )

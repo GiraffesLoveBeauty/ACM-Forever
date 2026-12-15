@@ -99,7 +99,7 @@ onMounted(async () => {
 </script>
 <template>
   <main class="admin-home-layout" :class="{ 'wiki-workspace': section === 'wiki' }">
-    <header class="forum-welcome admin-welcome">
+    <header v-if="section !== 'wiki' && section !== 'training'" class="forum-welcome admin-welcome">
       <div class="industrial-hero-dots" aria-hidden="true"></div>
       <div class="industrial-hero-copy">
         <span class="forum-kicker">ACM FOREVER / 管理工作台</span>

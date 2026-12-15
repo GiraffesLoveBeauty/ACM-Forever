@@ -66,17 +66,25 @@ class WebAccessTests(unittest.IsolatedAsyncioTestCase):
             response = await self.client.get("/login.html?" + urlencode({"next": target}))
             self.assertEqual(response.headers["Location"], target)
 
-    async def test_password_change_preserves_actual_login_destination_and_home_filter(self):
+    async def test_password_change_preserves_actual_login_destination(self):
         await self.login(change=True)
         for source, target in [
             ("/login.html?" + urlencode({"next": "/compose.html?draft_id=12#editor"}), "/compose.html?draft_id=12#editor"),
             ("/login.html?next=/login.html", "/index.html"),
             ("/?category=help&sort=unanswered", "/?category=help&sort=unanswered"),
+            ("/forum.html?category=help&sort=unanswered", "/forum.html?category=help&sort=unanswered"),
         ]:
             response = await self.client.get(source)
             location = urlsplit(response.headers["Location"])
             self.assertEqual(location.path, "/change-password.html")
             self.assertEqual(parse_qs(location.query)["next"], [target])
+
+    async def test_home_and_forum_are_public_pages(self):
+        for url in ["/", "/index.html", "/forum.html?page=2&view=grid"]:
+            with self.subTest(url=url):
+                response = await self.client.get(url)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn('id="app"', await response.get_data(as_text=True))
 
     async def test_direct_forbidden_and_unknown_pages_use_the_application_shell(self):
         await self.login()

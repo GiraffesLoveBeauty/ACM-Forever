@@ -46,7 +46,9 @@ from .account_lifecycle_service import (
     protect_last_root, web_account, web_account_available, user_lifecycle,
 )
 from .account_registration_service import register_again
-from . import binding_service, member_profile_service
+from . import binding_service
+from . import member_credentials
+from . import rating_service, member_profile_service
 from .binding_service import clear_platform_records as _clear_platform_records
 
 LOG = logging.getLogger("acm_api")
@@ -1999,6 +2001,10 @@ async def _problem_detail(platform, problem_id):
             await attach_classifications(db, [detail])
             detail["statement_markdown"] = native.get("luogu", {}).get("markdown")
             detail["native_limits"] = native.get("luogu", {}).get("limits")
+        if platform == "nowcoder":
+            metadata = native.get("nowcoder", {})
+            detail["native_tags"] = metadata.get("native_tags", [])
+            detail["native_limits"] = metadata.get("limits")
         has_pdf = bool(detail.pop("has_pdf", False))
         detail["statement_format"] = "pdf" if has_pdf else "html" if detail["statement_html"] else "text" if detail["statement_text"] else None
         detail["content_available"] = bool(has_pdf or detail["statement_html"] or detail["statement_text"])
@@ -2113,8 +2119,13 @@ async def api_database_problems():
         params.append(platform)
     if query_text:
         pattern = f"%{query_text}%"
-        conditions.append("(problem_id LIKE ? OR problem_name LIKE ? OR contest_id LIKE ?)")
+        search = "problem_id LIKE ? OR problem_name LIKE ? OR contest_id LIKE ?"
         params.extend([pattern, pattern, pattern])
+        nowcoder_id = re.fullmatch(r"NC([1-9][0-9]{0,8})", query_text, re.IGNORECASE)
+        if nowcoder_id and platform in {"", "nowcoder"}:
+            search += " OR (platform='nowcoder' AND problem_id=?)"
+            params.append(nowcoder_id[1])
+        conditions.append(f"({search})")
     if status == "collected":
         conditions.append(has_content)
     elif status == "pending":
@@ -2434,6 +2445,172 @@ async def api_me_profile():
             "recent_ac": recent_ac,
             "bindings": await binding_service.bindings_summary(db, qq_id),
         })
+    finally:
+        await db.close()
+
+
+_LUOGU_LEVELS = {
+    "入门": 1,
+    "普及-": 2,
+    "普及/提高-": 3,
+    "普及+/提高": 4,
+    "提高+/省选-": 5,
+    "省选/NOI-": 6,
+    "NOI/NOI+/CTSC": 7,
+}
+
+
+def _difficulty_level(rating):
+    """把数字分值或洛谷中文难度统一换算成 0-7 等级，便于比较。"""
+    if not rating:
+        return 0
+    text = str(rating).strip().replace("−", "-").replace("—", "-")
+    if text in _LUOGU_LEVELS:
+        return _LUOGU_LEVELS[text]
+    try:
+        value = int(float(text))
+    except (TypeError, ValueError):
+        return 0
+    if value <= 0:
+        return 0
+    if value < 1000:
+        return 1
+    if value < 1300:
+        return 2
+    if value < 1600:
+        return 3
+    if value < 1900:
+        return 4
+    if value < 2200:
+        return 5
+    if value < 2500:
+        return 6
+    return 7
+
+
+@api.route("/me/rating", methods=["GET"])
+@member_required
+async def api_me_rating():
+    """读取当前成员某平台的真实 Rating（CF / AtCoder），带 30 分钟缓存。"""
+    qq_id = _me_qq_id()
+    if not qq_id:
+        return jsonify({"success": False, "message": "当前会话没有成员 QQ 绑定。"}), 403
+    canonical, field, _ = binding_service.platform_spec(
+        (request.args.get("platform") or "").strip() or "codeforces"
+    )
+    db = await get_db()
+    try:
+        async with db.execute(f"SELECT {field} FROM users WHERE qq_id=?", (qq_id,)) as cursor:
+            row = await cursor.fetchone()
+        account = (row[field] or "").strip() if row else ""
+        force = (request.args.get("refresh") or "") in {"1", "true", "yes"}
+        data = await rating_service.fetch_rating(db, qq_id, canonical, account, force=force)
+        if data is None:
+            return jsonify({
+                "success": True,
+                "platform": canonical,
+                "supported": canonical in {"codeforces", "atcoder"},
+                "rating": None,
+                "max_rating": None,
+                "rank": "",
+            })
+        return jsonify({"success": True, "platform": canonical, "supported": True, **data})
+    finally:
+        await db.close()
+
+
+@api.route("/me/heatmap", methods=["GET"])
+@member_required
+async def api_me_heatmap():
+    """按天聚合某平台的 AC 记录，供个人中心「做题墙」使用。"""
+    qq_id = _me_qq_id()
+    if not qq_id:
+        return jsonify({"success": False, "message": "当前会话没有成员 QQ 绑定。"}), 403
+    platform = (request.args.get("platform") or "").strip().lower()
+    if platform not in {"codeforces", "luogu", "atcoder", "nowcoder", "cjlu"}:
+        return jsonify({"success": False, "message": "未知的平台。"}), 400
+    try:
+        months = int(request.args.get("months") or 12)
+    except (TypeError, ValueError):
+        months = 12
+    months = max(1, min(months, 24))
+    db = await get_db()
+    try:
+        now = int(time.time())
+        since = now - months * 32 * 86400
+        async with db.execute(
+            "SELECT substr(datetime(submit_time, 'unixepoch', '+8 hours'), 1, 10) AS day,"
+            " COUNT(*) AS count, COALESCE(NULLIF(TRIM(problem_rating), ''), '') AS rating"
+            " FROM submissions"
+            " WHERE user_qq_id=? AND platform=? AND submit_time>=?"
+            " GROUP BY day, rating ORDER BY day",
+            (qq_id, platform, since),
+        ) as cursor:
+            rows = await cursor.fetchall()
+        days = {}
+        for row in rows:
+            day = row["day"]
+            if not day:
+                continue
+            entry = days.setdefault(day, {"count": 0, "max_rating": ""})
+            entry["count"] += row["count"]
+            rating = row["rating"] or ""
+            # 难度可能是数字（CF/AtCoder）或中文标签（洛谷），按等级取最高的那个。
+            if _difficulty_level(rating) > _difficulty_level(entry["max_rating"]):
+                entry["max_rating"] = rating
+        async with db.execute(
+            "SELECT COUNT(*) AS count FROM submissions"
+            " WHERE user_qq_id=? AND platform=? AND submit_time<=0",
+            (qq_id, platform),
+        ) as cursor:
+            undated = (await cursor.fetchone())["count"]
+        async with db.execute(
+            "SELECT COALESCE(NULLIF(TRIM(problem_rating), ''), '') AS rating, COUNT(*) AS count"
+            " FROM submissions WHERE user_qq_id=? AND platform=?"
+            " GROUP BY rating ORDER BY count DESC",
+            (qq_id, platform),
+        ) as cursor:
+            difficulty = {row["rating"]: row["count"] for row in await cursor.fetchall()}
+        return jsonify({
+            "platform": platform,
+            "months": months,
+            "server_time": now,
+            "total": sum(item["count"] for item in days.values()),
+            "undated": undated,
+            "difficulty": difficulty,
+            "days": days,
+        })
+    finally:
+        await db.close()
+
+
+@api.route("/me/bindings/<platform>/credential", methods=["PUT", "DELETE"])
+@member_required
+async def api_me_platform_credential(platform):
+    """成员为某平台保存/清除自己的登录态（目前仅洛谷）。"""
+    qq_id = _me_qq_id()
+    canonical, _, _ = binding_service.platform_spec(platform)
+    if canonical not in member_credentials.CREDENTIAL_PLATFORMS:
+        return jsonify({"success": False, "message": "该平台不需要单独设置登录态。"}), 400
+    db = await get_db()
+    try:
+        if request.method == "DELETE":
+            await member_credentials.clear_secret(db, qq_id, canonical)
+            await db.commit()
+            return jsonify({"success": True, "message": "已清除该平台的 Cookie。", "credential_set": False})
+        data = await request.get_json(silent=True) or {}
+        secret = member_credentials.normalize_secret(data.get("cookie"))
+        if not secret:
+            return jsonify({"success": False, "message": "请填写 Cookie。"}), 400
+        if canonical == "luogu" and not member_credentials.looks_like_luogu_cookie(secret):
+            return jsonify({
+                "success": False,
+                "message": "Cookie 里需要同时包含 __client_id 与 _uid 两项。",
+            }), 400
+        await binding_service.reserve(db, qq_id, canonical, "credential", identity=request.web_identity)
+        await member_credentials.set_secret(db, qq_id, canonical, secret)
+        await db.commit()
+        return jsonify({"success": True, "message": "Cookie 已保存，重新同步后即可拿到提交时间。", "credential_set": True})
     finally:
         await db.close()
 

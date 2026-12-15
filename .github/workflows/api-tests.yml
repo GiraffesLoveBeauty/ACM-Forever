@@ -6,15 +6,12 @@ on:
       - "docs/api.md"
       - "feat/api/**"
       - "feat/web/**"
+      - "Android_APP/tests/**"
+      - "Android_APP/app/app/src/main/assets/reader/**"
+      - "tools/ci/**"
       - ".github/workflows/api-tests.yml"
-  push:
-    branches:
-      - main
-    paths:
-      - "docs/api.md"
-      - "feat/api/**"
-      - "feat/web/**"
-      - ".github/workflows/api-tests.yml"
+      - ".github/workflows/sync-feat-to-server.yml"
+  workflow_call:
   workflow_dispatch:
 
 permissions:
@@ -23,6 +20,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -54,9 +52,18 @@ jobs:
       - name: Run API contract tests
         run: python -m unittest discover -s feat/api/tests -p "test_*.py"
 
+      - name: Run Android API contract tests
+        run: python -m unittest discover -s Android_APP/tests -p "test_existing_api.py" -v
+
+      - name: Test deployment failure recovery
+        run: python -m unittest discover -s tools/ci -p "test_*.py" -v
+
       - name: Run Vue component regression tests
         working-directory: feat/web
         run: pnpm test
 
       - name: Run Web unit tests
         run: node --test feat/api/tests/admin-history.test.cjs feat/api/tests/admin-problem-sync.test.cjs feat/api/tests/cf-sync.test.cjs feat/api/tests/theme-colors.test.cjs feat/api/tests/theme-performance.test.cjs
+
+      - name: Run Android reader regression tests
+        run: node --test Android_APP/tests/reader-math.test.cjs

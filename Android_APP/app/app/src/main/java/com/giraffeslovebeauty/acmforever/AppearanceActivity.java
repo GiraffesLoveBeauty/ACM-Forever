@@ -92,7 +92,7 @@ public final class AppearanceActivity extends Activity {
         box.addView(button("高级个性化",()->OptionalModules.open(this,"advanced",advanced("menu"))),new LinearLayout.LayoutParams(-1,dp(64)));
         LinearLayout character=card();character.addView(text("分层猫娘素材",18,true));
         character.addView(text("按需下载彩色头像、敲代码插画及分层换色素材。基础小图标与加载提示无需下载。",13,false));
-        character.addView(button(ModuleStore.available(this,"cat-art")?"查看猫娘素材":"下载分层猫娘素材",()->OptionalModules.open(this,"cat-art",new Intent(this,AppearanceActivity.class).putExtra("page","theme"))));
+        character.addView(button(ModuleStore.available(this,"cat-art")?"查看猫娘素材":OfflineModules.bundled(this)?"启用分层猫娘素材":"下载分层猫娘素材",()->OptionalModules.open(this,"cat-art",new Intent(this,AppearanceActivity.class).putExtra("page","theme"))));
     }
     private boolean imageMode(){return "image".equals(prefs.getString("bg_mode","solid"));}
     private boolean followTheme(){return "theme".equals(prefs.getString("bg_source","custom"));}

@@ -49,6 +49,17 @@ const allUnbound = computed(() =>
     .filter((p) => p.supported !== false)
     .every((p) => p.verification === 'unbound'),
 );
+const isComplete = ({ completed_problems, problem_count }) =>
+  problem_count > 0 && completed_problems === problem_count;
+const progress = computed(() =>
+  list.value.items.reduce(
+    (sum, { recipient }) => ({
+      done: sum.done + recipient.completed_problems,
+      total: sum.total + recipient.problem_count,
+    }),
+    { done: 0, total: 0 },
+  ),
+);
 const base = '/me/training-tasks';
 let timer,
   revision = 0,
@@ -206,75 +217,107 @@ function refreshText(item) {
     class="community-main training-tasks member-training-tasks"
     :aria-busy="loading || refreshing"
   >
-    <nav class="tt-row tt-muted" aria-label="面包屑">
+    <nav v-if="taskId" class="tt-row tt-muted" aria-label="面包屑">
       <RouterLink to="/home.html">个人中心</RouterLink> /
       <RouterLink :to="{ path: '/training-tasks.html', query: { tab } }">训练任务</RouterLink
       ><template v-if="task"> / {{ task.title }}</template>
     </nav>
-    <header v-if="!taskId" class="tt-hero">
-      <div>
-        <span class="tt-kicker">PERSONAL TRAINING / ASSIGNED TASKS</span>
-        <h1>训练任务</h1>
-        <p>管理员布置的题单，按周期完成。仅展示分配给你的任务。</p>
-      </div>
-      <span class="tt-hero-mark" aria-hidden="true">think → code → AC</span>
+    <header v-if="!taskId" class="tt-summit">
+      <div class="tt-overline"><span></span> PERSONAL TRAINING</div>
+      <h1>训练任务</h1>
+      <p v-if="progress.total">
+        {{ list.total > 20 ? '本页' : '本组' }}已完成 <b>{{ progress.done }}</b> /
+        {{ progress.total }} 题
+      </p>
+      <p v-else>在这里查看你的题单与完成进度。</p>
     </header>
     <div v-if="error" class="tt-error" role="alert">
       {{ error }} <button class="btn" :disabled="loading" @click="load">重新加载</button>
     </div>
     <p v-if="loading" class="tt-note" role="status">正在加载训练任务…</p>
     <template v-if="!taskId">
-      <nav class="tt-tabs" aria-label="任务分组">
+      <nav class="workspace-tabs" aria-label="任务分组">
         <button
           v-for="(label, key) in { active: '进行中', upcoming: '未开始', history: '历史任务' }"
           :key="key"
-          class="btn"
           :aria-current="tab === key ? 'page' : undefined"
           @click="address({ tab: key, page: null, task_id: null })"
         >
           {{ label }}
-        </button>
+          <small aria-hidden="true" v-if="tab === key && !loading && !error">{{
+            list.total
+          }}</small></button
+        ><span>北京时间</span>
       </nav>
       <div v-if="list.items.length" class="tt-task-cards">
-        <article v-for="item in list.items" :key="item.id" class="tt-panel tt-task-card">
-          <div class="tt-between">
-            <span class="tt-kicker"
-              >TK-{{ String(item.id).padStart(3, '0') }} · 发布时身份
-              {{ item.recipient.status_snapshot }}</span
-            ><span class="tt-tag" :class="item.phase">{{ phases[item.phase] }}</span>
-          </div>
-          <h2>{{ item.title }}</h2>
-          <p class="tt-caption">{{ date(item.starts_at) }} → {{ date(item.due_at) }} · 北京时间</p>
-          <div>
-            <p>
-              {{ item.recipient.completed_problems }} / {{ item.recipient.problem_count }} 题 ·
-              {{ completions[item.recipient.completion] }}
-            </p>
-            <div
-              class="tt-progress"
-              :aria-label="
-                '已完成 ' +
-                item.recipient.completed_problems +
-                ' / ' +
-                item.recipient.problem_count +
-                ' 题'
-              "
+        <article v-for="item in list.items" :key="item.id" class="tt-task-card">
+          <div
+            class="tt-dial"
+            :class="{
+              complete: isComplete(item.recipient),
+            }"
+            aria-hidden="true"
+          >
+            <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4">
+              <circle cx="24" cy="24" r="21" opacity=".13" />
+              <circle
+                v-if="item.recipient.completed_problems"
+                cx="24"
+                cy="24"
+                r="21"
+                pathLength="100"
+                :stroke-dasharray="
+                  fraction(item.recipient.completed_problems, item.recipient.problem_count) + ' 100'
+                "
+                transform="rotate(-90 24 24)"
+                stroke-linecap="round"
+              />
+              <path
+                v-if="isComplete(item.recipient)"
+                d="m15 24 6 6 12-13"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+                stroke-width="3"
+              />
+            </svg>
+            <b
+              >{{
+                Math.round(
+                  fraction(item.recipient.completed_problems, item.recipient.problem_count),
+                )
+              }}%</b
             >
-              <span
-                :style="{
-                  width:
-                    fraction(item.recipient.completed_problems, item.recipient.problem_count) + '%',
-                }"
-              ></span>
-            </div>
           </div>
-          <p class="tt-caption">
-            {{ ruleName(item.rule, item.luogu_snapshot) }} · {{ item.creator_name
-            }}<span v-if="item.recipient.pending"> · 有待核验的记录</span
-            ><span v-if="item.recipient.unsupported_problems"> · 含暂不核验 AC 的洛谷题目</span>
-          </p>
+          <div class="tt-info">
+            <div class="tt-identity">
+              <span v-if="tab === 'history'">{{ phases[item.phase] }} · </span>TK-{{
+                String(item.id).padStart(3, '0')
+              }}
+              <span>·</span> {{ item.recipient.status_snapshot }} <span>·</span>
+              {{ item.creator_name }}
+            </div>
+            <h2>{{ item.title }}</h2>
+            <p>
+              {{ ruleName(item.rule, item.luogu_snapshot)
+              }}<span v-if="item.recipient.pending"> · 有待核验的记录</span
+              ><span v-if="item.recipient.unsupported_problems"> · 含暂不核验 AC 的洛谷题目</span>
+            </p>
+          </div>
+          <div class="tt-result">
+            <strong
+              >{{ item.recipient.completed_problems }} /
+              {{ item.recipient.problem_count }} 题</strong
+            >
+            <span :class="{ finished: item.recipient.completion === 'on_time' }">{{
+              completions[item.recipient.completion]
+            }}</span>
+          </div>
+          <div class="tt-schedule">
+            <strong>截止 {{ date(item.due_at) }}</strong>
+            <span>开始 {{ date(item.starts_at) }}</span>
+          </div>
           <RouterLink
-            class="btn primary"
+            class="tt-open"
             :to="{ path: '/training-tasks.html', query: { task_id: item.id, tab } }"
             >查看任务 ↗</RouterLink
           >
@@ -289,7 +332,13 @@ function refreshText(item) {
           }[tab]
         }}
       </div>
-      <Pager :page="page" :total="list.total" :busy="loading" @change="address({ page: $event })" />
+      <Pager
+        v-if="list.total > 20 || page > 1"
+        :page="page"
+        :total="list.total"
+        :busy="loading"
+        @change="address({ page: $event })"
+      />
     </template>
     <template v-else-if="task">
       <div>

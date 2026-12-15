@@ -15,7 +15,7 @@ async function noHorizontalOverflow(page) {
 }
 
 test('public entry, responsive feed and protected editor login return', async ({ page }) => {
-  await page.goto('/index.html');
+  await page.goto('/forum.html');
   await expect(page.locator('.forum-post-card').first()).toBeVisible();
   await noHorizontalOverflow(page);
   await page.goto('/compose.html');
@@ -72,7 +72,7 @@ test('submit, moderate, comment, reply and author deletion use the real API', as
   // A successful submission can finish at the forum or its own review-progress page.
   await expect(page).toHaveURL(
     (url) =>
-      url.pathname === '/index.html' ||
+      url.pathname === '/forum.html' ||
       (url.pathname === '/my-post.html' && url.searchParams.get('id') === String(id)),
   );
   const admin = await browser.newContext({
@@ -108,7 +108,7 @@ test('submit, moderate, comment, reply and author deletion use the real API', as
     ).toBeVisible();
     page.once('dialog', (dialog) => dialog.accept());
     await page.getByRole('button', { name: '删除帖子' }).click();
-    await expect(page).toHaveURL(/index\.html$/);
+    await expect(page).toHaveURL(/forum\.html$/);
     expect((await admin.request.get('/api/forum/posts/' + id)).status()).toBe(404);
   } finally {
     await admin.close();

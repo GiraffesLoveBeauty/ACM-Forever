@@ -55,8 +55,7 @@ export function phases(timing) {
 
 export function contentApiPaths(path) {
   const url = new URL(path, 'https://audit.invalid');
-  if (['/', '/index.html'].includes(url.pathname))
-    return ['/api/forum/posts', '/api/forum/categories'];
+  if (url.pathname === '/forum.html') return ['/api/forum/posts', '/api/forum/categories'];
   if (url.pathname === '/leaderboard.html') return ['/api/community/leaderboard'];
   if (url.pathname === '/post.html')
     return ['/api/forum/posts/' + encodeURIComponent(url.searchParams.get('id') || '')];

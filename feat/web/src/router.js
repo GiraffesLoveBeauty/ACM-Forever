@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router';
 import { initializeAuth, auth, safeNext, notify, pageLoadError } from './lib/api.js';
+import { forumRouterScrollEvent } from './lib/forum-state.js';
 const legacy = {
   '/member.html': 'members',
   '/problem-bank.html': 'problems',
@@ -20,6 +21,15 @@ export const sections = {
   settings: '全局设置',
   wiki: 'Wiki 知识手册',
 };
+function routeScrollPosition(to, from, saved) {
+  if (to.hash) {
+    try {
+      const el = document.getElementById(decodeURIComponent(to.hash.slice(1)));
+      if (el) return { el, top: 110 };
+    } catch {}
+  }
+  return saved || (to.path === from.path ? false : { top: 0 });
+}
 const router = createRouter({
   history: createWebHistory(),
   routes: [
@@ -43,7 +53,13 @@ const router = createRouter({
     },
     {
       path: '/',
+      name: 'landing',
       alias: '/index.html',
+      component: () => import('./views/Landing.vue'),
+      meta: { public: true, title: '首页', forumEntry: true },
+    },
+    {
+      path: '/forum.html',
       component: () => import('./views/Forum.vue'),
       meta: { public: true, title: '论坛', body: 'forum-home' },
     },
@@ -80,17 +96,17 @@ const router = createRouter({
     {
       path: '/wiki.html',
       component: () => import('./views/Wiki.vue'),
-      meta: { public: true, title: 'Wiki 知识手册', body: 'wiki-page' },
+      meta: { public: true, title: 'Wiki 知识手册', body: 'wiki-page', forumEntry: true },
     },
     {
       path: '/home.html',
       component: () => import('./views/Home.vue'),
-      meta: { title: '个人中心', body: 'personal-page' },
+      meta: { title: '个人中心', body: 'personal-page', forumEntry: true },
     },
     {
       path: '/leaderboard.html',
       component: () => import('./views/Leaderboard.vue'),
-      meta: { public: true, title: '排行榜', body: 'leaderboard-page' },
+      meta: { public: true, title: '排行榜', body: 'leaderboard-page', forumEntry: true },
     },
     {
       path: '/login.html',
@@ -110,27 +126,27 @@ const router = createRouter({
     {
       path: '/my-problems.html',
       component: () => import('./views/MemberProblems.vue'),
-      meta: { title: '题库' },
+      meta: { title: '题库', forumEntry: true },
     },
     {
       path: '/training-tasks.html',
       component: () => import('./views/TrainingTasks.vue'),
-      meta: { title: '训练任务', body: 'member-activity-page' },
+      meta: { title: '训练任务', body: 'member-activity-page', forumEntry: true },
     },
     {
       path: '/challenge.html',
       component: () => import('./views/MemberTraining.vue'),
-      meta: { title: '今日训练', body: 'member-activity-page' },
+      meta: { title: '今日训练', body: 'member-activity-page', forumEntry: true },
     },
     {
       path: '/contest-review.html',
       component: () => import('./views/MemberContestReview.vue'),
-      meta: { title: '赛事复盘', body: 'member-activity-page' },
+      meta: { title: '赛事复盘', body: 'member-activity-page', forumEntry: true },
     },
     {
       path: '/problem.html',
       component: () => import('./views/Problem.vue'),
-      meta: { title: '题目详情' },
+      meta: { title: '题目详情', forumEntry: true },
     },
     ...Object.entries(legacy).map(([path, section]) => ({
       path,
@@ -142,6 +158,7 @@ const router = createRouter({
         section,
         admin: section !== 'problems',
         title: section === 'problems' ? '题库' : sections[section],
+        forumEntry: section === 'problems',
       },
     })),
     ...['reviews', 'submissions', 'workspace'].map((page) => ({
@@ -156,16 +173,32 @@ const router = createRouter({
     },
   ],
   scrollBehavior(to, from, saved) {
-    if (to.hash) {
-      try {
-        const el = document.getElementById(decodeURIComponent(to.hash.slice(1)));
-        if (el) return { el, top: 110 };
-      } catch {}
+    const position = routeScrollPosition(to, from, saved);
+    if (to.path !== '/forum.html' || !position) return position;
+    // Update the forum's baseline before the browser emits the resulting scroll event.
+    if (position.el) {
+      const target = position.el.getBoundingClientRect();
+      const root = document.documentElement.getBoundingClientRect();
+      window.scrollTo(target.left - root.left, target.top - root.top - position.top);
+    } else {
+      window.scrollTo(position.left ?? window.scrollX, position.top ?? window.scrollY);
     }
-    return saved || (to.path === from.path ? false : { top: 0 });
+    window.dispatchEvent(new window.Event(forumRouterScrollEvent));
+    return false;
   },
 });
 router.beforeEach(async (to) => {
+  // Shared links from the former forum homepage still target the forum list.
+  if (
+    to.name === 'landing' &&
+    (to.hash === '#forum-feed' ||
+      ['sort', 'category', 'q', 'page', 'view'].some((key) => Object.hasOwn(to.query, key)))
+  ) {
+    const target = { path: '/forum.html', query: to.query, hash: to.hash };
+    // Replace a legacy address already in the browser history, such as on Back.
+    if (router.options.history.location === to.fullPath) target.replace = true;
+    return target;
+  }
   // Recovery must mount immediately; only an explicit retry starts authentication again.
   if (to.meta.authError) return;
   // Public reading and the login form remain available while authentication is slow.

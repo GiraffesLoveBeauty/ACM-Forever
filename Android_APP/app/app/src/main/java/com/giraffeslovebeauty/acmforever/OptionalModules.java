@@ -23,16 +23,17 @@ final class OptionalModules {
         if(ModuleSpec.nativeModule(id)&&ModuleStore.archive(activity,id).isFile()){download(activity,id,target,started);return;}
         pending.add(activity);long owner=((AcmApplication)activity.getApplication()).api().sessionGeneration();Context app=activity.getApplicationContext();
         io.execute(()->{ModuleSpec spec=null;Exception failure=null;boolean complete=false;try{
-                if(!ModuleSpec.nativeModule(id)&&(ModuleStore.acquired(app).contains(id)||ModuleStore.archive(app,id).isFile()))complete=ModuleHealth.verify(app,id).intact;
+                if(!ModuleSpec.nativeModule(id)&&!ModuleStore.disabled(app,id)&&(ModuleStore.acquired(app).contains(id)||ModuleStore.archive(app,id).isFile()))complete=ModuleHealth.verify(app,id).intact;
                 if(!complete)spec=ModuleNetwork.catalog(app).get(id);
             }catch(Exception e){failure=e;}ModuleSpec selected=spec;Exception error=failure;boolean usable=complete;
             activity.runOnUiThread(()->{pending.remove(activity);if(activity.isFinishing()||activity.isDestroyed()||!allowed(activity,id)||owner!=((AcmApplication)activity.getApplication()).api().sessionGeneration()||ModalDialogs.isShowing(activity))return;
                 if(error!=null){failure(activity,error);return;}
                 if(usable){if(target!=null)start(activity,target,started);return;}
                 LinearLayout body=new SpacedLayout(activity);body.setOrientation(LinearLayout.VERTICAL);body.setPadding(dp(activity,8),dp(activity,8),dp(activity,8),dp(activity,8));
-                TextView question=new TextView(activity);question.setText(ModuleHealth.damaged(id)?"模块损坏或不完整，修复下载约"+((selected.size+1023)/1024)+"KB，是否下载？":selected.confirmation());question.setTextSize(16);question.setTextColor(MobileStyle.TEXT);question.setPadding(0,0,0,dp(activity,18));body.addView(question);
+                boolean offline=OfflineModules.bundled(app);
+                TextView question=new TextView(activity);question.setText(offline?"此模块已包含在安装包中，是否在本机启用？无需下载。":ModuleHealth.damaged(id)?"模块损坏或不完整，修复下载约"+((selected.size+1023)/1024)+"KB，是否下载？":selected.confirmation());question.setTextSize(16);question.setTextColor(MobileStyle.TEXT);question.setPadding(0,0,0,dp(activity,18));body.addView(question);
                 if(!selected.number.isEmpty()){TextView number=new TextView(activity);number.setText("模块编号："+selected.number);number.setTextSize(12);number.setTextColor(MobileStyle.MUTED);number.setPadding(0,0,0,dp(activity,12));body.addView(number);}
-                LinearLayout actions=new SpacedLayout(activity);Button yes=new Button(activity),no=new Button(activity);yes.setText("下载喵");no.setText("点错了喵");MobileStyle.button(yes,true);MobileStyle.button(no,false);yes.setCompoundDrawables(null,null,null,null);no.setCompoundDrawables(null,null,null,null);
+                LinearLayout actions=new SpacedLayout(activity);Button yes=new Button(activity),no=new Button(activity);yes.setText(offline?"启用喵":"下载喵");no.setText("点错了喵");MobileStyle.button(yes,true);MobileStyle.button(no,false);yes.setCompoundDrawables(null,null,null,null);no.setCompoundDrawables(null,null,null,null);
                 actions.addView(yes,new LinearLayout.LayoutParams(0,dp(activity,56),1));actions.addView(no,new LinearLayout.LayoutParams(0,dp(activity,56),1));body.addView(actions);
                 AlertDialog dialog=new ModalDialogs.Builder(activity).setTitle(ModuleSpec.name(id)).setView(body).create();no.setOnClickListener(v->dialog.dismiss());yes.setOnClickListener(v->{if(!dialog.isShowing())return;dialog.dismiss();if(allowed(activity,id))download(activity,id,target,started);});ModalDialogs.show(dialog);
             });
@@ -45,6 +46,6 @@ final class OptionalModules {
         try{activity.startActivity(intent);}catch(RuntimeException error){failure(activity,error);return;}
         if(started!=null)started.run();
     }
-    static void failure(Activity activity,Exception error){LinearLayout panel=new SpacedLayout(activity);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(activity,16),dp(activity,16),dp(activity,16),dp(activity,16));ErrorModule.style(panel);TextView text=new TextView(activity);text.setText("模块下载失败："+error.getMessage());text.setTextColor(ErrorModule.ink());text.setTextSize(15);panel.addView(text);new ModalDialogs.Builder(activity).setTitle("连接失败").setView(panel).setPositiveButton("知道了",null).show();}
+    static void failure(Activity activity,Exception error){boolean offline=OfflineModules.bundled(activity);LinearLayout panel=new SpacedLayout(activity);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(dp(activity,16),dp(activity,16),dp(activity,16),dp(activity,16));ErrorModule.style(panel);TextView text=new TextView(activity);text.setText((offline?"模块启用失败：":"模块下载失败：")+error.getMessage());text.setTextColor(ErrorModule.ink());text.setTextSize(15);panel.addView(text);new ModalDialogs.Builder(activity).setTitle(offline?"模块暂不可用":"连接失败").setView(panel).setPositiveButton("知道了",null).show();}
     private static int dp(Context c,int n){return MobileStyle.dp(c,n);}
 }

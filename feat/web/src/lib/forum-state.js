@@ -1,4 +1,5 @@
 const text = (value) => (typeof value === 'string' ? value : '');
+export const forumRouterScrollEvent = 'acm:forum-router-scroll';
 export function forumState(query = {}, savedView = 'list') {
   const page = /^\d+$/.test(text(query.page)) ? Number(query.page) : 1;
   return {
@@ -23,22 +24,24 @@ export function forumQuery(state) {
   };
 }
 export function forumReturn(value) {
+  const forumPath = '/forum.html';
   if (
     typeof value !== 'string' ||
     !value.startsWith('/') ||
     value.startsWith('//') ||
     /[\\\x00-\x20]/.test(value)
   )
-    return '/index.html';
+    return forumPath;
   try {
     const url = new URL(value, 'https://acm.invalid');
-    if (!['/', '/index.html'].includes(url.pathname)) return '/index.html';
+    // Existing post links can still carry filters from the former forum homepage.
+    if (![forumPath, '/', '/index.html'].includes(url.pathname)) return forumPath;
     return (
-      url.pathname +
+      forumPath +
       '?' +
       new URLSearchParams(forumQuery(forumState(Object.fromEntries(url.searchParams))))
     );
   } catch {
-    return '/index.html';
+    return forumPath;
   }
 }

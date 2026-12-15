@@ -25,7 +25,7 @@ final class ModuleNetwork {
             }finally{if(!keep)connection.disconnect();}
         }throw new IOException("模块下载重定向过多");
     }
-    static Map<String,ModuleSpec> catalog(Context c)throws Exception{return catalog(c,ModuleStore.code(c),ModuleStore.version(c));}
+    static Map<String,ModuleSpec> catalog(Context c)throws Exception{return OfflineModules.bundled(c)?OfflineModules.catalog(c):catalog(c,ModuleStore.code(c),ModuleStore.version(c));}
     static Map<String,ModuleSpec> catalog(Context c,UpdateManifest release)throws Exception{
         if(!release.distribution.equals("preview"))return catalog(c,(int)release.versionCode,release.versionName);
         ApiClient api=((AcmApplication)c.getApplicationContext()).api();long owner=api.sessionGeneration();
@@ -75,6 +75,7 @@ final class ModuleNetwork {
         throw failure==null?new IOException("没有可用模块下载源"):failure;
     }
     static void download(Context c,ModuleSpec spec,File destination,Progress progress,Cancelled cancelled)throws Exception{
+        if(OfflineModules.copy(c,spec,destination,progress,cancelled))return;
         if(spec.previewTag.isEmpty()){download(spec,destination,progress,cancelled);return;}
         if(spec.owner<0||spec.url.isEmpty())throw new IOException("本地测试模块记录仅用于校验，请重新验证管理员权限后下载");
         ApiClient api=((AcmApplication)c.getApplicationContext()).api();

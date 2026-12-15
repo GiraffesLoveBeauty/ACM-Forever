@@ -123,7 +123,7 @@ async function deletePost() {
   try {
     await request(`/forum/posts/${route.query.id}`, { method: 'DELETE' });
     notify('帖子已删除');
-    await router.push('/index.html');
+    await router.push('/forum.html');
   } catch (e) {
     showError(e);
   } finally {

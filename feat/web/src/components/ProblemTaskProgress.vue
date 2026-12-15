@@ -1,12 +1,15 @@
 <script setup>
 import { computed } from 'vue';
 import { date } from '../lib/api.js';
+import { platformName } from '../lib/training-tasks.js';
 const props = defineProps({ task: { type: Object, required: true } });
 const result = computed(() => props.task.result || {});
 const progress = computed(() => props.task.progress || {});
 const active = computed(() => ['queued', 'running'].includes(props.task.status));
-const luoguCatalog = computed(
-  () => props.task.platform === 'luogu' && ['catalog', 'platform'].includes(result.value.scope),
+const pagedCatalog = computed(
+  () =>
+    ['luogu', 'nowcoder'].includes(props.task.platform) &&
+    ['catalog', 'platform'].includes(result.value.scope),
 );
 const batch = computed(() =>
   props.task.platform === 'luogu' ? result.value.completed_batches : progress.value.batch,
@@ -29,27 +32,23 @@ const done = computed(() =>
   progress.value.phase === 'metadata' ? progress.value.metadata_done : progress.value.done,
 );
 const failures = computed(() => result.value.failures || []);
+const nowcoderFull = computed(() => result.value.scope === 'platform');
+const scopeLabel = computed(() => {
+  if (props.task.platform === 'nowcoder') return nowcoderFull.value ? '整个牛客题库' : '指定题号';
+  if (props.task.platform === 'luogu')
+    return (
+      { problems: '指定 P 题号', catalog: '题目目录', platform: '目录与题面补全' }[
+        result.value.scope
+      ] || '公开 P 题库'
+    );
+  if (result.value.scope === 'platform') return '全平台';
+  return result.value.contest_id ? `比赛 ${result.value.contest_id}` : '比赛';
+});
 </script>
 <template>
   <div class="problem-sync-status">
     <p role="status" aria-live="polite">
-      {{
-        { codeforces: 'Codeforces', atcoder: 'AtCoder', luogu: '洛谷' }[task.platform] ||
-        task.platform
-      }}
-      ·
-      {{
-        task.platform === 'luogu'
-          ? { problems: '指定 P 题号', catalog: '题目目录', platform: '目录与题面补全' }[
-              result.scope
-            ] || '公开 P 题库'
-          : result.scope === 'platform'
-            ? '全平台'
-            : result.contest_id
-              ? `比赛 ${result.contest_id}`
-              : '比赛'
-      }}
-      · {{ status }} · 任务 #{{ task.id }}
+      {{ platformName(task.platform) }} · {{ scopeLabel }} · {{ status }} · 任务 #{{ task.id }}
     </p>
     <p v-if="task.options?.start_at != null || task.options?.end_at != null" class="muted">
       同步范围 · {{ task.options.time_basis === 'first_seen' ? '本站首次收录时间' : '比赛时间' }} ·
@@ -59,9 +58,7 @@ const failures = computed(() => result.value.failures || []);
       }}（结束时间不含在内，北京时间）
     </p>
     <p v-if="result.time_unknown_count" class="muted">
-      {{
-        result.time_unknown_count
-      }}
+      {{ result.time_unknown_count }}
       道题目缺少所选依据的时间，未计入该时间范围；可选择全部或本站首次收录时间补采。
     </p>
     <p v-if="result.difficulty_warning" class="muted">{{ result.difficulty_warning }}</p>
@@ -79,6 +76,13 @@ const failures = computed(() => result.value.failures || []);
       正在同步洛谷目录 · 已读取 {{ result.catalog_pages || progress.page || 0 }} 页 · 已导入
       {{ result.metadata_count || progress.metadata_done || 0 }} 道题目
     </p>
+    <template v-else-if="task.platform === 'nowcoder' && progress.phase === 'metadata'">
+      <p v-if="active && progress.catalog_pages" class="muted">
+        正在同步牛客目录 · 已读取 {{ progress.catalog_page }} / {{ progress.catalog_pages }} 页 ·
+        已导入 {{ progress.metadata_done }} / {{ progress.metadata_total }} 道题目
+      </p>
+      <p v-else-if="active" class="muted">正在读取牛客目录…</p>
+    </template>
     <p class="muted" v-else-if="active && progress.phase === 'metadata'">
       正在导入题目目录 {{ progress.metadata_done || 0 }} / {{ progress.metadata_total || 0 }} 题
     </p>
@@ -95,18 +99,22 @@ const failures = computed(() => result.value.failures || []);
       >
       <template v-if="active && progress.problem_id"> · 当前 {{ progress.problem_id }}</template>
     </p>
+    <p class="muted" v-else-if="task.platform === 'nowcoder'">
+      {{ nowcoderFull ? '正在准备同步牛客目录…' : '正在准备采集指定题目…' }}
+    </p>
     <p class="muted" v-else>
       正在读取{{ result.scope === 'platform' ? '全平台题目目录' : '比赛题目列表' }}…
     </p>
-    <p v-if="luoguCatalog && !active" class="muted">
+    <p v-if="pagedCatalog && !active" class="muted">
       目录同步结果 · 已读取 {{ result.catalog_pages || 0 }} 页 · 已导入
       {{ result.metadata_count || 0 }} 道题目
     </p>
-    <p v-if="luoguCatalog && !active && result.catalog_complete === false" class="muted">
-      目录尚未完整同步，已保存的数据保留；可稍后重新发起采集。
+    <p v-if="pagedCatalog && !active && result.catalog_complete === false" class="muted">
+      目录尚未完整同步，已保存的数据保留。可稍后重新发起采集。
     </p>
     <p v-if="result.access_limited" role="alert">
-      洛谷暂时限制访问，本次采集已停止。<template v-if="result.retry_after"
+      {{ platformName(task.platform) || '源站' }}暂时限制访问，本次采集已停止。<template
+        v-if="result.retry_after"
         >建议 {{ result.retry_after }} 秒后重试。</template
       >
     </p>

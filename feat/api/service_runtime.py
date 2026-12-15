@@ -244,7 +244,8 @@ class WebTaskManager:
         task_id = uuid.uuid4().hex[:12]
         item = {
             "id": task_id, "kind": "题目采集", "platform": options["platform"], "options": dict(options),
-            "status": "queued", "started_at": None, "finished_at": None, "result": None,
+            "status": "queued", "started_at": None, "finished_at": None,
+            "result": {"scope": options["scope"]},
             "progress": {"done": 0, "total": 0},
         }
         self.tasks[task_id] = item

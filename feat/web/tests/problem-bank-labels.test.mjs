@@ -87,7 +87,7 @@ test('unqualified entry renders Luogu filters and queries that same platform exa
   ).flatMap((label) => find(label, (node) => node.type === 'select'))[0];
   assert.equal(select.options[select.selectedIndex]?.props.value, 'luogu');
   assert.equal(textOf(find(mounted.root, (node) => node.type === 'h1')[0]), '题库');
-  assert.ok(textOf(mounted.root).includes('按题目标签寻找练习题'));
+  assert.ok(textOf(mounted.root).includes('寻找练习题，记录每一次 AC。'));
   assert.doesNotMatch(textOf(mounted.root), /洛谷题库|浏览洛谷公开 P 题|从熟悉的分类开始练习/);
   assert.equal(textOf(mounted.root).includes('人工修正后的有效标签'), false);
   assert.ok(textOf(mounted.root).includes('洛谷难度下限'));
@@ -144,7 +144,7 @@ test('member algorithm labels retain category colours and source hints as static
     mounted.root,
     (n) => n.type === 'span' && String(n.props.class).split(' ').includes('bank-result-tag'),
   )[0];
-  assert.match(String(result.props.class), /problem-tone-orange/);
+  assert.equal(result.props.style['--problem-tag-color'], '#3498db');
   assert.match(result.props.title, /difference_array.*AI 自动/);
   assert.doesNotMatch(result.props.title, /点击筛选/);
   assert.equal(result.props['data-tag-category'], 'strategy');

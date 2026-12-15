@@ -59,7 +59,8 @@ final class ContentView extends WebView {
                         "document.documentElement.style.setProperty('--brand','"+css(MobileStyle.BRAND)+"');"+
                         "document.documentElement.style.setProperty('--muted','"+css(MobileStyle.MUTED)+"');";
                 String base=((AcmApplication)context.getApplicationContext()).api().getBaseUrl();
-                evaluateJavascript(colors+"renderContent(" + JSONObject.quote(source) + "," + JSONObject.quote(html ? "html" : "markdown") + ","+JSONObject.quote(base)+","+(outlineListener!=null)+","+problem+")", ignored -> {if(!disposed){ready=true;resize();}});
+                String imageStyle=outlineListener==null&&!problem?"document.getElementById('article').classList.add('community-reader');":"";
+                evaluateJavascript(colors+"renderContent(" + JSONObject.quote(source) + "," + JSONObject.quote(html ? "html" : "markdown") + ","+JSONObject.quote(base)+","+(outlineListener!=null)+","+problem+");"+imageStyle, ignored -> {if(!disposed){ready=true;resize();}});
                 postDelayed(() -> resize(), 600);
                 postDelayed(() -> resize(), 1800);
             }

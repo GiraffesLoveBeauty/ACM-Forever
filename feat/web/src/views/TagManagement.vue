@@ -964,11 +964,11 @@ defineExpose({ requestClose });
   font-size: 12px;
   cursor: pointer;
   display: grid;
-  grid-template-columns: 16px 1fr;
+  grid-template-columns: 7px 16px minmax(0, 1fr);
   gap: 3px;
 }
 .tm-option small {
-  grid-column: 2;
+  grid-column: 3;
   font: 9px system-ui;
   color: var(--tm-muted);
   overflow-wrap: anywhere;

@@ -187,6 +187,7 @@ def create_local_app(labels=None):
     _PUBLIC_PAGES.add("tag-management.html")
     app = create_app()
     labels = labels or ReadOnlyLabels()
+    app.extensions["recommendation_label_provider"] = labels.views
     app.config["LOCAL_READ_ONLY_DEMO"] = True  # Existing forum/crawler writes remain blocked.
     app.config["LOCAL_TAG_MANAGEMENT"] = True
     from feat.api.acm_api import backend_api
@@ -203,15 +204,16 @@ def create_local_app(labels=None):
         if request.host.split(":")[0] not in {"127.0.0.1", "localhost"}:
             return jsonify(message="仅允许本机访问"), 403
         edit_path = request.path.startswith('/api/secondary/tag-management/') and request.method == 'POST'
+        recommendation_path = request.path == '/api/me/recommendations/feedback' and request.method == 'POST'
         ai_path = request.method == 'POST' and bool(re.fullmatch(
             r'/api/admin/problem-processing/(?:atcoder|codeforces)/[A-Za-z0-9_-]+/execute',request.path))
-        if edit_path or ai_path:
+        if edit_path or ai_path or recommendation_path:
             if request.headers.get('Sec-Fetch-Site') == 'cross-site':
                 return jsonify(message="不允许跨站修改"), 403
             origin = request.headers.get('Origin')
             if origin and origin != request.host_url.rstrip('/'):
                 return jsonify(message="修改来源与本地站点不一致"), 403
-        if request.method not in {"GET", "HEAD", "OPTIONS"} and request.path not in {"/api/auth/login", "/api/auth/logout"} and not (edit_path or ai_path):
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and request.path not in {"/api/auth/login", "/api/auth/logout"} and not (edit_path or ai_path or recommendation_path):
             return jsonify(message="本地隔离环境：此写入或采集入口未开放"), 403
 
     @app.after_request

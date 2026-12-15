@@ -28,6 +28,8 @@ test('content checks distinguish valid empty results from error payloads', () =>
   for (const data of [null, [], {}, { message: 'unavailable' }, { rows: null }])
     assert.ok(contentResponseError('/api/forum/posts', data));
   assert.ok(contentResponseError('/api/wiki/pages/example', { message: 'unavailable' }));
+  assert.deepEqual(contentApiPaths('/forum.html'), ['/api/forum/posts', '/api/forum/categories']);
+  assert.deepEqual(contentApiPaths('/index.html'), []);
   assert.deepEqual(contentApiPaths('/post.html?id=7'), ['/api/forum/posts/7']);
   assert.deepEqual(contentApiPaths('/wiki.html?slug=example'), [
     '/api/wiki/navigation',

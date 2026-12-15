@@ -17,6 +17,7 @@ const originals = {
 };
 let mounted,
   calls,
+  databaseRows,
   jobs,
   polls,
   heldPost,
@@ -43,6 +44,7 @@ const response = (value, status = 200) =>
 beforeEach(() => {
   mounted = null;
   calls = [];
+  databaseRows = [];
   jobs = [];
   polls = new Map();
   heldPost = null;
@@ -95,7 +97,7 @@ beforeEach(() => {
     if (url === '/api/admin/database/init')
       return response({ ...dbStatus, message: '数据库初始化完成，已有数据已保留。' });
     if (url.startsWith('/api/admin/database/problems?'))
-      return response({ items: [], total: 0, page: 1 });
+      return response({ items: databaseRows, total: databaseRows.length, page: 1 });
     if (url === '/api/admin/members/options') return response({ statuses: ['现役', '集训'] });
     if (url === '/api/tasks') {
       if (holdTasks)
@@ -133,14 +135,15 @@ afterEach(async () => {
   Object.assign(globalThis, originals);
 });
 after(cleanupCompiled);
-async function page(component = Problems) {
+async function page(component = Problems, path = '/admin.html?section=problems') {
   mounted = await mount(
     component,
     [
       { path: '/admin.html', component },
       { path: '/home.html', component: { render: () => null } },
+      { path: '/problem.html', component: { render: () => null } },
     ],
-    '/admin.html?section=problems',
+    path,
   );
   // Collection moved behind an explicit tab; preserve the existing collection regression coverage.
   const collectionTab = find(
@@ -492,6 +495,162 @@ test('Luogu validation rejects source URLs before any task is submitted', async 
   await submit();
   assert.equal(syncPosts().length, 0);
   assert.match(textOf(mounted.root), /仅支持 P/);
+});
+
+test('Nowcoder collection defaults to normalized public problem IDs', async () => {
+  await page();
+  await model('sync-scope', 'platform');
+  await model('sync-refresh', true);
+  await model('sync-platform', 'nowcoder');
+  for (const id of ['sync-contest', 'sync-language', 'sync-range', 'sync-limit', 'sync-batch-size'])
+    assert.equal(find(mounted.root, (node) => node.props.id === id).length, 0, id);
+  assert.ok(Object.hasOwn(element('sync-problems').props, 'required'));
+
+  await model('sync-problems', 'nc330166，NC330164 330166');
+  await submit();
+  assert.deepEqual(JSON.parse(syncPosts()[0].options.body), {
+    platform: 'nowcoder',
+    scope: 'problems',
+    refresh: false,
+    problem_ids: ['330166', '330164'],
+  });
+});
+
+test('Nowcoder full catalog omits individual IDs, refresh, time filters and total limits', async () => {
+  await page();
+  await model('sync-platform', 'nowcoder');
+  await model('sync-problems', 'NC330166');
+  await model('sync-refresh', true);
+  await model('sync-scope', 'platform');
+  for (const id of ['sync-problems', 'sync-refresh', 'sync-limit', 'sync-contest', 'sync-range'])
+    assert.equal(find(mounted.root, (node) => node.props.id === id).length, 0, id);
+  assert.match(textOf(mounted.root), /拉取整个牛客题库/);
+  await model('sync-batch-size', 101);
+  await submit();
+  assert.equal(syncPosts().length, 0);
+  await model('sync-batch-size', 25);
+  await submit();
+  assert.deepEqual(JSON.parse(syncPosts()[0].options.body), {
+    platform: 'nowcoder',
+    scope: 'platform',
+    batch_size: 25,
+  });
+});
+
+const queuedNowcoder = (scope) => ({
+  id: 'problem-1',
+  kind: '题目采集',
+  platform: 'nowcoder',
+  status: 'queued',
+  started_at: null,
+  finished_at: null,
+  result: { scope },
+  progress: { done: 0, total: 0 },
+});
+
+test('Nowcoder queued individual collection shows the selected problem scope', async () => {
+  jobs = [queuedNowcoder('problems')];
+  await page();
+  assert.match(textOf(mounted.root), /牛客\s*·\s*指定题号\s*·\s*等待拉取/);
+  assert.match(textOf(mounted.root), /正在准备采集指定题目/);
+});
+
+test('Nowcoder full collection shows catalog pagination and interrupted progress', async () => {
+  const task = running({
+    platform: 'nowcoder',
+    result: { scope: 'platform', catalog_complete: false, catalog_pages: 2, metadata_count: 100 },
+    progress: {
+      phase: 'metadata',
+      catalog_page: 2,
+      catalog_pages: 299,
+      metadata_done: 100,
+      metadata_total: 14928,
+    },
+  });
+  jobs = [queuedNowcoder('platform')];
+  await page();
+  assert.match(textOf(mounted.root), /正在准备同步牛客目录/);
+  assert.match(textOf(mounted.root), /牛客\s*·\s*整个牛客题库\s*·\s*等待拉取/);
+  jobs = [task];
+  await tick();
+  assert.match(textOf(mounted.root), /已读取 2 \/ 299 页/);
+  assert.match(textOf(mounted.root), /已导入 100 \/ 14928 道题目/);
+  jobs = [{ ...task, status: 'cancelled' }];
+  await tick();
+  const content = textOf(mounted.root);
+  assert.match(content, /整个牛客题库/);
+  assert.match(content, /已读取 2 页 · 已导入 100 道题目/);
+  assert.match(content, /目录尚未完整同步/);
+  assert.doesNotMatch(content, /正在同步牛客目录|已处理 100/);
+});
+
+test('Nowcoder validation rejects empty, malformed, and oversized submissions', async () => {
+  await page();
+  await model('sync-platform', 'nowcoder');
+  for (const [ids, error] of [
+    ['', /1–100 个牛客题号/],
+    ['https://ac.nowcoder.com/acm/problem/330166', /请输入 NC 加正整数/],
+    ['NC0001', /请输入 NC 加正整数/],
+    ['1000000000', /请输入 NC 加正整数/],
+    [Array.from({ length: 101 }, (_, index) => index + 1).join(' '), /1–100 个牛客题号/],
+  ]) {
+    await model('sync-problems', ids);
+    await submit();
+    assert.equal(syncPosts().length, 0);
+    assert.match(textOf(mounted.root), error);
+  }
+});
+
+test('admin problem search forwards Nowcoder display IDs and links to the saved statement', async () => {
+  databaseRows = [
+    {
+      platform: 'nowcoder',
+      problem_id: '330166',
+      problem_name: '练习示例',
+      problem_rating: 1800,
+      tags: ['广度优先搜索(BFS)'],
+      sample_count: 1,
+      content_available: true,
+    },
+  ];
+  const url = '/admin.html?section=problems&view=collection&bank_q=NC330166';
+  for (const platform of ['', 'nowcoder']) {
+    await page(Problems, platform ? url + '&bank_platform=nowcoder' : url);
+    const listing = calls.findLast((call) => call.url.startsWith('/api/admin/database/problems?'));
+    const query = new URL(listing.url, 'https://acm.invalid').searchParams;
+    assert.equal(query.get('platform'), platform);
+    assert.equal(query.get('q'), 'NC330166');
+  }
+  const content = textOf(mounted.root);
+  assert.match(content, /NC330166/);
+  assert.match(content, /牛客知识点/);
+  assert.doesNotMatch(content, /AI 翻译|AI 标签|人工标签/);
+  const link = find(mounted.root, (n) => n.type === 'a' && textOf(n).trim() === '查看题面')[0];
+  assert.equal(link.props.href, '/problem.html?platform=nowcoder&problem_id=330166');
+});
+
+test('Nowcoder task reports platform-specific access limits and previous progress', async () => {
+  jobs = [
+    running({
+      platform: 'nowcoder',
+      status: 'partial',
+      result: {
+        scope: 'problems',
+        success_count: 1,
+        sample_count: 2,
+        remaining_count: 2,
+        access_limited: true,
+        retry_after: 300,
+      },
+      progress: { phase: 'statements', done: 1, total: 3 },
+    }),
+  ];
+  await page(SyncTaskQueue);
+  const content = textOf(mounted.root);
+  assert.match(content, /牛客\s*·\s*指定题号/);
+  assert.match(content, /牛客暂时限制访问/);
+  assert.match(content, /建议 300 秒后重试/);
+  assert.match(content, /成功 1 题/);
 });
 
 test('successful explicit Luogu collection does not report an incomplete directory', async () => {

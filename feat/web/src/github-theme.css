@@ -589,10 +589,10 @@ html.github-design body ::-webkit-scrollbar-track {
   background: var(--gh-canvas);
 }
 
-html.github-design body #app { padding-left: 256px; }
+html.github-design body #app { padding-left: var(--gh-sidebar-width, 256px); }
 html.github-design body #app > .forum-header {
-  margin-left: -256px;
-  width: calc(100% + 256px);
+  margin-left: calc(-1 * var(--gh-sidebar-width, 256px));
+  width: calc(100% + var(--gh-sidebar-width, 256px));
 }
 
 
@@ -606,11 +606,11 @@ html.github-design body .gh-sidebar {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  width: 256px;
+  width: var(--gh-sidebar-width, 256px);
   padding: 16px 8px 12px;
   border-right: 1px solid var(--gh-border);
   background: var(--gh-panel);
-  overflow-y: auto;
+  overflow: visible;
   font-family: var(--gh-font);
   scrollbar-width: thin;
 }
