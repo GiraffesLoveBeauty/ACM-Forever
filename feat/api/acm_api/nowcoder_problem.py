@@ -2,14 +2,14 @@
 
 import hashlib
 import re
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import parse_qs, urljoin, urlsplit
 
 from .problem_content import HEADING_TAGS, Node, TreeParser
 
 ORIGIN = "https://ac.nowcoder.com"
 CATALOG_PAGE_SIZE = 50
 EQUATION_HOSTS = {"www.nowcoder.com", "hr.nowcoder.com", "ac.nowcoder.com"}
-SAMPLE_FIELDS = {"输入": "input", "输出": "output", "说明": "explanation"}
+SAMPLE_FIELDS = {"输入": "input", "输出": "output", "返回值": "output", "说明": "explanation"}
 
 
 def problem_id(value):
@@ -142,19 +142,28 @@ def _catalog_rows(container):
 
 
 def _equation(node, url):
-    formula = (node.attrs.get("alt") or "").strip()
-    if not formula:
-        return None
     try:
         source = urlsplit(urljoin(url, node.attrs.get("src") or ""))
-        trusted = (
+        if not (
             source.scheme == "https" and source.hostname in EQUATION_HOSTS
             and source.port is None and source.username is None and source.password is None
             and source.path == "/equation"
-        )
+        ):
+            return None
+        formula = (node.attrs.get("alt") or "").strip()
+        if not formula:
+            # A literal plus is an operator, not a form-encoded space.
+            query = source.query.replace("+", "%2B")
+            values = parse_qs(query, errors="strict", max_num_fields=16).get("tex", [])
+            if len(values) != 1:
+                return None
+            formula = values[0].strip()
     except ValueError:
         return None
-    return r"\(" + formula + r"\)" if trusted else None
+    # Some older formulas end in a lone escape that would swallow the closing delimiter.
+    if formula.endswith("\\") and not formula.endswith("\\\\"):
+        formula = formula[:-1].rstrip()
+    return r"\(" + formula + r"\)" if formula else None
 
 
 def _markup(node, url, *, prose=False):
@@ -206,6 +215,17 @@ def _sample(group, url):
     return sample, explanation
 
 
+def _has_io_descriptions(description):
+    # Only count top-level descriptions, never headings or copy buffers inside examples.
+    nodes = [node for node in description.children if isinstance(node, Node)]
+    sections = {
+        _text(heading).rstrip(":：").strip()
+        for heading, body in zip(nodes, nodes[1:])
+        if heading.tag in HEADING_TAGS and body.tag == "pre" and _text(body)
+    }
+    return {"输入描述", "输出描述"} <= sections
+
+
 def parse_problem_page(raw, pid):
     pid = problem_id(pid)
     root = _parse(raw)
@@ -221,8 +241,9 @@ def parse_problem_page(raw, pid):
     header_lines = [line.strip() for line in header.text().splitlines() if line.strip()]
     if not any(re.fullmatch(rf"题号\s*[:：]\s*NC{pid}", line, re.IGNORECASE) for line in header_lines):
         raise ValueError(f"牛客题面题号与 NC{pid} 不匹配")
-    if not (_text(statement) or any(node.tag == "img" and node.attrs.get("src") for node in statement.walk())):
-        raise ValueError("牛客题面正文为空")
+    missing_description = not _text(statement) and not any(
+        node.tag == "img" and node.attrs.get("src") for node in statement.walk()
+    )
 
     limits = {"special_judge": any("special judge" in line.lower() for line in header_lines)}
     for field, label in (("time", "时间限制"), ("memory", "空间限制")):
@@ -231,7 +252,10 @@ def parse_problem_page(raw, pid):
             if match:
                 limits[field] = match[1]
                 break
-    metadata = {**_metadata(pid, _text(title)), "nowcoder": {"limits": limits}}
+    metadata = {
+        **_metadata(pid, _text(title)),
+        "nowcoder": {"limits": limits, "description_missing": missing_description},
+    }
     url = metadata["problem_url"]
 
     parts = [
@@ -242,6 +266,8 @@ def parse_problem_page(raw, pid):
     if limits["special_judge"]:
         parts.append(Node("div", children=["特殊评测（Special Judge）"]))
     parts.append(Node("h2", children=["题目描述"]))
+    if missing_description:
+        parts.append(Node("p", children=["原站未提供题目描述，以下为原站的输入输出说明和样例。"]))
     samples = []
     for node in description.children:
         if isinstance(node, Node) and _has_class(node, "question-oi"):
@@ -255,6 +281,11 @@ def parse_problem_page(raw, pid):
             parts.append(_markup(node, url, prose=node.tag == "pre"))
         else:
             parts.append(node)
+    if missing_description and not (
+        _has_io_descriptions(description)
+        and any(sample["input"].strip() and sample["output"].strip() for sample in samples)
+    ):
+        raise ValueError("牛客题面正文为空，缺少完整的输入输出描述或有效样例")
     rendered = Node("div", children=parts)
     return metadata, {
         "statement_html": rendered.render(url),

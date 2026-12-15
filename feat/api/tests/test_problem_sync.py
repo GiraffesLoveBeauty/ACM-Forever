@@ -379,6 +379,29 @@ class ProblemSyncTests(unittest.IsolatedAsyncioTestCase):
             home = await client.get("/home.html")
             self.assertNotIn("https://uploadfiles.nowcoder.com", home.headers["Content-Security-Policy"])
 
+    async def test_nowcoder_io_only_page_can_be_completed_but_cannot_replace_a_full_statement(self):
+        collector = self.app.task_manager.problem_sync._nowcoder
+        options = {"platform": "nowcoder", "problem_ids": ["NC330166"], "refresh": True}
+        io_only = NOWCODER_BODY.replace("计算两个数的和。".encode(), b"<br />")
+        function = NOWCODER_BODY.replace("<h2>输出</h2>".encode(), "<h2>返回值</h2>".encode())
+        async with self.app.test_app():
+            client = self.app.test_client()
+            headers = await self.login(client)
+            for source, status, missing in [
+                (io_only, "completed", True),
+                (io_only, "completed", True),
+                (function, "completed", False),
+                (io_only, "failed", False),
+            ]:
+                with patch.object(collector, "download", side_effect=[source, NOWCODER_CATALOG]):
+                    task = await self.submit(client, headers, **options)
+                self.assertEqual(task["status"], status, task["result"])
+                detail = await (await client.get("/api/me/problems/nowcoder/330166")).get_json()
+                self.assertEqual("原站未提供题目描述" in detail["statement_html"], missing)
+                self.assertEqual("计算两个数的和。" in detail["statement_html"], not missing)
+                self.assertEqual(detail["samples"][0]["output"], "3\n7")
+            self.assertIn("保留已有题面", task["result"]["failures"][0]["error"])
+
     async def test_nowcoder_refresh_clears_difficulty_and_tags_when_catalog_matches(self):
         options = {"platform": "nowcoder", "problem_ids": ["NC330166"]}
         collector = self.app.task_manager.problem_sync._nowcoder

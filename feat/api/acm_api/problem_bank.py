@@ -110,12 +110,18 @@ async def save_problem(db, metadata, content):
     await db.execute("BEGIN IMMEDIATE")
     try:
         async with db.execute(
-            "SELECT sample_count,metadata_json FROM crawler_problems WHERE platform=? AND problem_id=?",
+            "SELECT sample_count,metadata_json,"
+            "(length(statement_html)>0 OR length(statement_text)>0 OR length(statement_pdf)>0) AS has_statement "
+            "FROM crawler_problems WHERE platform=? AND problem_id=?",
             (metadata["platform"], metadata["problem_id"]),
         ) as cursor:
             old = await cursor.fetchone()
         if old and old["sample_count"] and not content["samples"] and not content.get("statement_pdf"):
             raise ValueError("新页面未解析到样例，保留已有题面和样例")
+        if (old and old["has_statement"] and metadata["platform"] == "nowcoder"
+                and metadata.get("nowcoder", {}).get("description_missing")
+                and not json.loads(old["metadata_json"]).get("nowcoder", {}).get("description_missing")):
+            raise ValueError("牛客原站题目描述为空，保留已有题面和样例")
         merged = merge_metadata(old, metadata)
         now = utc_now()
         await db.execute(
