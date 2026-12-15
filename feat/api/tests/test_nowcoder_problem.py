@@ -165,6 +165,25 @@ class NowcoderProblemTests(unittest.TestCase):
             with self.subTest(partial=partial), self.assertRaisesRegex(ValueError, "正文为空"):
                 parse_problem_page(problem(blank + partial), "330166")
 
+    def test_empty_description_accepts_only_recoverable_equations_as_io_content(self):
+        inputs = '<img src="https://hr.nowcoder.com/equation?tex=0%3Cn" alt="">'
+        outputs = '<img src="https://www.nowcoder.com/equation" alt="n+1">'
+        raw = problem(
+            '<div class="subject-question"><br></div>'
+            f'<h2>输入描述:</h2><pre><div>{inputs}</div></pre>'
+            f'<h2>输出描述:</h2><pre><span>{outputs}</span></pre>' + SAMPLE
+        )
+        _, body = parse_problem_page(raw, "330166")
+        self.assertIn(r"\(0<n\)", body["statement_text"])
+        self.assertIn(r"\(n+1\)", body["statement_html"])
+        self.assertEqual(body["samples"][0]["output"], "5\n")
+        for broken in [
+            raw.replace(inputs, '<img src="https://hr.nowcoder.com/equation?tex=%20">'),
+            raw.replace(outputs, outputs.replace("www.nowcoder.com", "www.nowcoder.com.example")),
+        ]:
+            with self.subTest(broken=broken), self.assertRaisesRegex(ValueError, "正文为空"):
+                parse_problem_page(broken, "330166")
+
     def test_equations_without_alt_use_trusted_encoded_tex(self):
         raw = problem(r'''<div class="subject-question">
             <img src="https://www.nowcoder.com/equation?tex=10%5E9%2B7">

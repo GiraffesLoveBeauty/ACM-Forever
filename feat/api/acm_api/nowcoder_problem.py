@@ -215,13 +215,13 @@ def _sample(group, url):
     return sample, explanation
 
 
-def _has_io_descriptions(description):
+def _has_io_descriptions(description, url):
     # Only count top-level descriptions, never headings or copy buffers inside examples.
     nodes = [node for node in description.children if isinstance(node, Node)]
     sections = {
         _text(heading).rstrip(":：").strip()
         for heading, body in zip(nodes, nodes[1:])
-        if heading.tag in HEADING_TAGS and body.tag == "pre" and _text(body)
+        if heading.tag in HEADING_TAGS and body.tag == "pre" and _text(_markup(body, url, prose=True))
     }
     return {"输入描述", "输出描述"} <= sections
 
@@ -282,7 +282,7 @@ def parse_problem_page(raw, pid):
         else:
             parts.append(node)
     if missing_description and not (
-        _has_io_descriptions(description)
+        _has_io_descriptions(description, url)
         and any(sample["input"].strip() and sample["output"].strip() for sample in samples)
     ):
         raise ValueError("牛客题面正文为空，缺少完整的输入输出描述或有效样例")
