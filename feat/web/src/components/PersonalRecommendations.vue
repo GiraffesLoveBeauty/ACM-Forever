@@ -74,9 +74,9 @@ function difficulty(row) {
 </script>
 
 <template>
-  <section class="personal-recommendations community-panel" aria-label="个性化推题">
+  <section class="personal-recommendations" :class="{ 'community-panel': opened }" aria-label="个性化推题">
     <div class="recommendation-heading">
-      <div><h2>为我推荐</h2><p>根据做题记录与算法标签，安排下一次练习。</p></div>
+      <div v-show="opened"><h2>为我推荐</h2><p>根据做题记录与算法标签，安排下一次练习。</p></div>
       <button class="btn" type="button" :aria-expanded="opened" @click="toggle">{{ opened ? '收起推荐' : '查看推荐' }}</button>
     </div>
     <div v-if="opened">
@@ -113,7 +113,7 @@ function difficulty(row) {
 </template>
 
 <style scoped>
-.personal-recommendations { margin: 16px 0; padding: 20px; }
+.personal-recommendations.community-panel { flex: 0 0 100%; min-width: 0; padding: 20px; }
 .recommendation-heading, .recommendation-meta { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
 .recommendation-heading h2 { margin:0 0 6px; font-size:1.15rem; }
 .recommendation-heading p, .recommendation-hint { color:var(--muted, #6b7280); font-size:.86rem; line-height:1.65; }
@@ -133,5 +133,5 @@ function difficulty(row) {
 .recommendation-profile { font-size:.85rem; margin:12px 0; }
 .recommendation-profile summary { cursor:pointer; }
 .recommendation-empty { padding:20px 0; }
-@media (max-width:600px) { .personal-recommendations { padding:14px; } .recommendation-options label { flex:1; } }
+@media (max-width:600px) { .personal-recommendations.community-panel { padding:14px; } .recommendation-options label { flex:1; } }
 </style>

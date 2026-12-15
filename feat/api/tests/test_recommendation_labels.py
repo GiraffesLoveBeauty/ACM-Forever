@@ -101,8 +101,13 @@ class PersistentLabelBridgeTests(unittest.TestCase):
         package(api / "recommendation/label_runtime")
         env = dict(os.environ, PYTHONPATH=str(checkout))
         code = ('import sys,socket,json; socket.socket.connect=lambda *a: (_ for _ in ()).throw(AssertionError("NO NETWORK")); '
+                'sys.modules["openai"]=sys.modules["httpx"]=None; '
                 'from feat.api.acm_api.recommendation import labels; '
                 'assert labels.MODULE.name=="label_runtime"; '
-                'views=labels.read_views(sys.argv[1]); print(json.dumps(views[0]["specific_tag_ids"]))')
-        output = subprocess.check_output([sys.executable, '-B', '-X', 'utf8', '-c', code, str(self.root)], cwd=checkout, env=env)
+                'views=labels.read_views(sys.argv[1]); '
+                'from problem_processing.adapter import normalize; '
+                'normalize(json.loads(sys.argv[2])); '
+                'print(json.dumps(views[0]["specific_tag_ids"]))')
+        output = subprocess.check_output([sys.executable, '-B', '-X', 'utf8', '-c', code, str(self.root),
+                                          json.dumps(self.problem)], cwd=checkout, env=env)
         self.assertEqual(json.loads(output), ['enumeration'])
