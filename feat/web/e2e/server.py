@@ -152,6 +152,7 @@ async def run(port):
         config.bind = [f"127.0.0.1:{port}"]
         config.accesslog = None
         app = create_app()
+        app.config["RECOMMENDATION_TAG_ROOT"] = Path(temporary) / "labels"
         sync_account = app.sync_engine.sync_account
 
         async def fixture_sync_account(qq_id, platforms, task, **kwargs):

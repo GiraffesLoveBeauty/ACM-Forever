@@ -15,6 +15,7 @@ import ProblemTracker from '../components/ProblemTracker.vue';
 import ProblemDifficulty from '../components/ProblemDifficulty.vue';
 import AlgorithmTag from '../components/AlgorithmTag.vue';
 import ProblemTags from '../components/ProblemTags.vue';
+import PersonalRecommendations from '../components/PersonalRecommendations.vue';
 import { reviewLabels, sourceLabels } from '../lib/tag-management.js';
 const route = useRoute(),
   router = useRouter(),
@@ -214,6 +215,7 @@ watch(
         <p>寻找练习题，记录每一次 AC。</p>
       </div>
     </header>
+    <PersonalRecommendations />
     <div class="bank-toolbar">
       <nav class="member-problem-views" aria-label="题库视图">
         <button type="button" :aria-pressed="!isTracker" @click="changeView('list')">

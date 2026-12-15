@@ -21,6 +21,7 @@ CLOSED_NAME = "已注销用户"
 # One rule source drives both the preview and deletion; never describe a delete
 # without including the table here (special content/resource rules follow).
 PRIVATE_TABLES = {
+    "recommendation_feedback": "owner_qq_id", "recommendation_batches": "owner_qq_id",
     "submissions": "user_qq_id", "submission_attempts": "owner_qq_id",
     "user_problem_state": "owner_qq_id", "review_states": "owner_qq_id",
     "contest_problem_reviews": "owner_qq_id", "study_plan_items": "owner_qq_id",
