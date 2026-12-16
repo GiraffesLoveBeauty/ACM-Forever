@@ -20,8 +20,7 @@ const section = computed(() =>
   Object.hasOwn(sections, route.query.section) ? route.query.section : 'accounts',
 );
 
-/* 管理导航（方案 C）：分区 Tab + 组内横向入口，取代原来的纵向侧栏 */
-const ICONS = {
+const icons = {
   accounts: '▤',
   members: '◉',
   training: '◎',
@@ -32,6 +31,7 @@ const ICONS = {
   moderation: '☷',
   settings: '⚙',
   wiki: '▧',
+  'tag-management': '▧',
 };
 const GROUP_TITLES = {
   accounts: '账户与成员',
@@ -48,26 +48,37 @@ const GROUP_TITLES = {
 const groups = computed(() => {
   const out = [];
   for (const [key, label] of Object.entries(sections)) {
+    if (key === 'problems' || key === 'contests') continue;
     const title = GROUP_TITLES[key] || '其他';
     let group = out.find((item) => item.title === title);
     if (!group) {
       group = { title, items: [] };
       out.push(group);
     }
-    group.items.push({ key, label, icon: ICONS[key] || '·' });
+    group.items.push({ key, label });
   }
   const training = out.find((group) => group.title === '训练与题目');
   if (training) {
     training.items.push({
       key: 'tag-management',
       label: '标签管理',
-      icon: '▧',
-      to: '/tag-management.html',
+      to: '/admin.html?section=problems&action=manual',
     });
   }
   return out;
 });
 const activeGroup = computed(() => GROUP_TITLES[section.value] || '其他');
+const overview = computed(
+  () =>
+    (section.value === 'accounts' && !['open', 'import'].includes(route.query.tab)) ||
+    activeGroup.value === '训练与题目' ||
+    activeGroup.value === '社区与系统',
+);
+const selectedTab = computed(() =>
+  section.value === 'problems' && route.query.action === 'manual'
+    ? 'tag-management'
+    : section.value,
+);
 const currentItems = computed(
   () => groups.value.find((group) => group.title === activeGroup.value)?.items || [],
 );
@@ -98,8 +109,40 @@ onMounted(async () => {
 });
 </script>
 <template>
-  <main class="admin-home-layout" :class="{ 'wiki-workspace': section === 'wiki' }">
-    <header v-if="section !== 'wiki' && section !== 'training'" class="forum-welcome admin-welcome">
+  <main
+    class="admin-home-layout"
+    :class="{
+      'wiki-workspace': section === 'wiki',
+      'manage-shell': overview,
+      'training-section': activeGroup === '训练与题目',
+    }"
+  >
+    <div v-if="overview" class="manage-heading">
+      <h1>{{ activeGroup }}</h1>
+      <RouterLink
+        class="btn primary"
+        v-if="section === 'accounts'"
+        to="/admin.html?section=accounts&tab=open"
+        >＋ 开通账号</RouterLink
+      >
+      <RouterLink
+        class="btn primary"
+        v-if="section === 'training' && !route.query.task_id"
+        :to="{
+          path: '/admin.html',
+          query: {
+            ...route.query,
+            section: 'training',
+            task_id: 'new',
+            tab: 'edit',
+            step: 1,
+            page: undefined,
+          },
+        }"
+        >＋ 新建训练任务</RouterLink
+      >
+    </div>
+    <header v-else class="forum-welcome admin-welcome">
       <div class="industrial-hero-dots" aria-hidden="true"></div>
       <div class="industrial-hero-copy">
         <span class="forum-kicker">ACM FOREVER / 管理工作台</span>
@@ -111,17 +154,18 @@ onMounted(async () => {
       </div>
     </header>
     <div class="admin-nav-row">
-      <nav class="admin-subtabs" aria-label="功能模块">
+      <nav :class="overview ? 'manage-tabs' : 'admin-subtabs'" aria-label="功能模块">
         <RouterLink
           v-for="item in currentItems"
           :key="item.key"
           :to="
             item.to || (item.key === 'accounts' ? '/admin.html' : `/admin.html?section=${item.key}`)
           "
-          class="admin-subtab"
-          :class="{ active: section === item.key }"
-          :aria-current="section === item.key ? 'page' : undefined"
-          ><span class="admin-subtab-icon" aria-hidden="true">{{ item.icon }}</span
+          :class="{ active: selectedTab === item.key, 'admin-subtab': !overview }"
+          :aria-current="selectedTab === item.key ? 'page' : undefined"
+          ><span v-if="!overview" class="admin-subtab-icon" aria-hidden="true">{{
+            icons[item.key]
+          }}</span
           >{{ item.label }}</RouterLink
         >
       </nav>

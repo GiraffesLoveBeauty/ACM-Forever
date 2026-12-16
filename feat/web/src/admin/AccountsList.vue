@@ -9,6 +9,7 @@ import Pager from '../components/Pager.vue';
 const route = useRoute(),
   update = useParams(),
   request = useRequests();
+const expanded = ref(null);
 const accounts = ref([]),
   loading = ref(true),
   loadError = ref('');
@@ -168,6 +169,7 @@ async function load() {
   try {
     const data = await request('/admin/web-accounts', {}, 'accounts');
     if (!sameSession()) return;
+    expanded.value = null;
     accounts.value = data;
     roleDrafts.value = {};
     const visible = new Map(rows.value.filter(manageable).map((row) => [row.qq_id, row]));
@@ -390,9 +392,6 @@ onBeforeUnmount(() => {
         <h2>账号管理</h2>
         <p class="muted">管理已有账号的权限和密码；新成员请前往「开通账号」。</p>
       </div>
-      <button class="btn" :disabled="busy || loading || sessionChanged" @click="load">
-        刷新账号
-      </button>
     </div>
     <button v-if="sessionChanged" class="btn primary" @click="reloadPage">重新加载页面</button>
     <form class="filters account-filters" @submit.prevent="applyFilters()">
@@ -400,7 +399,8 @@ onBeforeUnmount(() => {
         >关键词<input
           v-model="filters.search"
           type="search"
-          placeholder="QQ、真实姓名、昵称、学校或身份"
+          aria-label="关键词"
+          placeholder="搜索姓名、QQ、昵称、学校或身份"
           :disabled="busy || sessionChanged"
       /></label>
       <label
@@ -440,9 +440,12 @@ onBeforeUnmount(() => {
       >
         重置
       </button>
+      <button type="button" class="btn" :disabled="busy || loading || sessionChanged" @click="load">
+        刷新账号
+      </button>
     </form>
-    <div class="account-actions" aria-label="批量账号操作">
-      <span>已选 {{ selected.size }} 人（仅当前页，翻页或筛选会清除选择）</span>
+    <div v-if="selected.size" class="account-actions" aria-label="批量账号操作">
+      <span>当前页已选 {{ selected.size }} 人</span>
       <button class="btn" :disabled="writeBlocked || !selected.size" @click="selected = new Map()">
         取消选择
       </button>
@@ -491,91 +494,123 @@ onBeforeUnmount(() => {
                 @change="selectPage($event.target.checked)"
               />
             </th>
+            <th>成员</th>
             <th>QQ 号</th>
-            <th>真实姓名</th>
-            <th>最近登录时间</th>
-            <th>当前权限 / 状态</th>
-            <th>重设临时密码</th>
-            <th>更改权限</th>
-            <th>其他操作</th>
+            <th>最近登录</th>
+            <th>权限</th>
+            <th>状态</th>
+            <th>操作</th>
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in rows" :key="row.qq_id || row.account_key">
-            <td>
-              <input
-                type="checkbox"
-                :aria-label="`选择 QQ ${row.qq_id || row.display_qq_id}`"
-                :checked="selected.has(row.qq_id)"
-                :disabled="writeBlocked || !manageable(row)"
-                @change="toggle(row, $event.target.checked)"
-              />
-            </td>
-            <td>{{ row.qq_id || row.display_qq_id }}</td>
-            <td>{{ row.real_name || '—' }}</td>
-            <td>{{ row.last_login_at ? date(row.last_login_at) : '从未登录' }}</td>
-            <td>
-              {{ roles[row.role] || row.role }}<br /><small class="muted"
-                >{{ row.account_state === 'closed' ? '已注销' : row.is_active ? '启用' : '停用' }} ·
-                {{ row.must_change_password ? '待改密' : '已改密' }}</small
-              >
-            </td>
-            <td>
-              <button
-                class="btn"
-                :disabled="writeBlocked || !resettable(row)"
-                @click="run('temporary', [row])"
-              >
-                重设临时密码</button
-              ><small v-if="row.role !== 'member'" class="muted account-hint"
-                >管理员账号由 root 设置初始密码</small
-              >
-            </td>
-            <td>
-              <template v-if="auth.role === 'root' && manageable(row)">
-                <select
-                  v-model="roleDrafts[row.qq_id]"
-                  :aria-label="`QQ ${row.qq_id} 的目标权限`"
-                  :disabled="writeBlocked"
-                >
-                  <option :value="undefined" disabled>选择权限</option>
-                  <option v-for="(label, role) in roles" :key="role" :value="role">
-                    {{ label }}
-                  </option>
-                </select>
+          <template v-for="row in rows" :key="row.qq_id || row.account_key"
+            ><tr class="member-row">
+              <td>
+                <input
+                  type="checkbox"
+                  :aria-label="`选择 QQ ${row.qq_id || row.display_qq_id}`"
+                  :checked="selected.has(row.qq_id)"
+                  :disabled="writeBlocked || !manageable(row)"
+                  @change="toggle(row, $event.target.checked)"
+                />
+              </td>
+              <td>
+                <div class="member-name">
+                  <span class="manage-avatar">{{
+                    (row.real_name || row.nickname || roles[row.role] || '成员').slice(0, 1)
+                  }}</span>
+                  <div>
+                    <strong>{{ row.real_name || row.nickname || '未填写姓名' }}</strong
+                    ><small>{{ [row.school, row.status].filter(Boolean).join(' · ') }}</small>
+                  </div>
+                </div>
+              </td>
+              <td>{{ row.qq_id || row.display_qq_id }}</td>
+              <td>{{ row.last_login_at ? date(row.last_login_at) : '从未登录' }}</td>
+              <td>{{ roles[row.role] || row.role }}</td>
+              <td>
+                <span
+                  class="member-status"
+                  :class="{ enabled: row.is_active && row.account_state !== 'closed' }"
+                  >{{
+                    row.account_state === 'closed' ? '已注销' : row.is_active ? '启用' : '停用'
+                  }}</span
+                ><small v-if="row.must_change_password">待改密</small>
+              </td>
+              <td>
                 <button
                   class="btn"
-                  :disabled="
-                    writeBlocked || !roleDrafts[row.qq_id] || roleDrafts[row.qq_id] === row.role
-                  "
-                  @click="changeRole(row)"
+                  :aria-expanded="expanded === row"
+                  @click="expanded = expanded === row ? null : row"
                 >
-                  更改权限
+                  {{ expanded === row ? '收起' : '更多 ···' }}
                 </button>
-              </template>
-              <span v-else class="muted">{{
-                row.account_state === 'closed' ? '已注销' : '仅 root 可操作'
-              }}</span>
-            </td>
-            <td class="account-row-actions">
-              <button
-                class="btn"
-                :disabled="writeBlocked || !manageable(row)"
-                @click="run('active', [row])"
-              >
-                {{ row.is_active ? '停用' : '启用' }}
-              </button>
-              <button
-                class="btn"
-                :disabled="writeBlocked || !manageable(row)"
-                @click="manualPassword(row)"
-              >
-                设置初始密码
-              </button>
-            </td>
-          </tr>
+              </td>
+            </tr>
+            <tr v-if="expanded === row">
+              <td colspan="7">
+                <div class="member-actions">
+                  <div>
+                    <button
+                      class="btn"
+                      :disabled="writeBlocked || !resettable(row)"
+                      @click="run('temporary', [row])"
+                    >
+                      重设临时密码</button
+                    ><small v-if="row.role !== 'member'" class="muted account-hint"
+                      >管理员账号由 root 设置初始密码</small
+                    >
+                  </div>
+                  <div>
+                    <template v-if="auth.role === 'root' && manageable(row)">
+                      <select
+                        v-model="roleDrafts[row.qq_id]"
+                        :aria-label="`QQ ${row.qq_id} 的目标权限`"
+                        :disabled="writeBlocked"
+                      >
+                        <option :value="undefined" disabled>选择权限</option>
+                        <option v-for="(label, role) in roles" :key="role" :value="role">
+                          {{ label }}
+                        </option>
+                      </select>
+                      <button
+                        class="btn"
+                        :disabled="
+                          writeBlocked ||
+                          !roleDrafts[row.qq_id] ||
+                          roleDrafts[row.qq_id] === row.role
+                        "
+                        @click="changeRole(row)"
+                      >
+                        更改权限
+                      </button>
+                    </template>
+                    <span v-else class="muted">{{
+                      row.account_state === 'closed' ? '已注销' : '仅 root 可操作'
+                    }}</span>
+                  </div>
+                  <div class="account-row-actions">
+                    <button
+                      class="btn"
+                      :disabled="writeBlocked || !manageable(row)"
+                      @click="run('active', [row])"
+                    >
+                      {{ row.is_active ? '停用' : '启用' }}
+                    </button>
+                    <button
+                      class="btn"
+                      :disabled="writeBlocked || !manageable(row)"
+                      @click="manualPassword(row)"
+                    >
+                      设置初始密码
+                    </button>
+                  </div>
+                </div>
+              </td>
+            </tr></template
+          >
           <tr v-if="!rows.length">
-            <td colspan="8">
+            <td colspan="7">
               {{
                 routeFilters().search || routeFilters().school || routeFilters().status
                   ? '没有匹配的账号。'

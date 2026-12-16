@@ -439,20 +439,11 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <div class="cf-intro">
-    <div>
-      <span class="cf-eyebrow">CODEFORCES · PRACTICE</span>
-      <h2>先了解进度，再确认候选。</h2>
-      <p>近期 AC 帮助了解成员进度；候选题使用全部历史查重。</p>
-    </div>
-    <span class="cf-intro-mark">{ AC }</span>
-  </div>
   <p class="cf-message" role="status">{{ message }}</p>
   <section class="card cf-scope">
     <div class="cf-section-heading">
       <div>
         <h2>参与成员</h2>
-        <p class="muted">按实际身份选择成员，并排除本次不参赛的人。</p>
       </div>
       <div class="cf-actions">
         <button class="btn" :disabled="busy" @click="refreshScope">刷新概况</button
@@ -675,7 +666,6 @@ onBeforeUnmount(() => {
         }
       "
     />
-    <p class="muted cf-footnote">同一成员同一道题只计一次。历史 AC 人数不受近期日期筛选影响。</p>
   </section>
   <section v-show="tab === 'check'" id="panel-check" class="card" role="tabpanel">
     <form @submit.prevent="check">

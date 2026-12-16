@@ -543,7 +543,7 @@ function lifecycle(kind) {
 }
 </script>
 <template>
-  <div class="training-tasks" :aria-busy="loading || busy">
+  <div class="training-tasks" :class="{ 'manage-tasks': !taskId }" :aria-busy="loading || busy">
     <nav v-if="taskId" class="tt-row tt-muted" aria-label="面包屑">
       <button class="tt-title-button" @click="goList">训练管理</button
       ><template v-if="taskId">
@@ -574,9 +574,13 @@ function lifecycle(kind) {
         </button>
       </div>
       <form class="tt-filter" @submit.prevent="address({ search, state, page: null })">
-        <label>搜索任务<input v-model="search" placeholder="任务标题" /></label
+        <label
+          >搜索任务<input
+            v-model="search"
+            aria-label="搜索任务"
+            placeholder="搜索训练任务" /></label
         ><label
-          >状态<select v-model="state">
+          >状态<select aria-label="状态" v-model="state">
             <option value="">全部状态</option>
             <option value="draft">草稿</option>
             <option value="published">已发布</option>
@@ -624,7 +628,9 @@ function lifecycle(kind) {
                   ></span>
                 </div>
               </td>
-              <td>{{ item.summary.pending_count }} 人</td>
+              <td :class="{ 'manage-pending': item.summary.pending_count }">
+                {{ item.summary.pending_count }} 人
+              </td>
               <td>
                 <button
                   class="btn"
@@ -641,14 +647,10 @@ function lifecycle(kind) {
         暂无符合条件的训练任务。新建任务后可先保存为草稿。
       </div>
       <Pager :page="page" :total="list.total" :busy="loading" @change="address({ page: $event })" />
-      <p class="tt-note">
-        发放名单在发布时固定，身份变化不会自动增删接收人。同步异常与未绑定会单独列出。
-      </p>
     </template>
     <template v-else-if="editing">
       <div>
         <h2>{{ taskId === 'new' ? '新建训练任务' : '编辑训练任务' }}</h2>
-        <p class="tt-caption">先确定题单，再确认身份和周期，最后核对发放名单。</p>
       </div>
       <div class="tt-steps" aria-label="发放步骤">
         <button
@@ -983,8 +985,7 @@ function lifecycle(kind) {
           已完成 {{ progress.summary.completed_problem_count }} /
           {{ progress.summary.total_problem_count }} 道成员题目；账号异常
           {{ progress.summary.abnormal_count }}
-          人。洛谷按历史 AC 计入，不判断完成时段。
-          任务需全部必做题完成，账号异常保留在固定分母中。完成与核验状态独立。
+          人。
         </p>
         <div class="tt-between">
           <p id="tt-progress-legend" class="tt-caption">

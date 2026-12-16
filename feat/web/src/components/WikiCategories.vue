@@ -261,13 +261,6 @@ onMounted(load);
         <div ref="panel">
           <form v-if="editing" class="card wiki-edit-form" @submit.prevent="save">
             <h2>{{ form.id ? '编辑' : '新建' }}{{ form.parent_id == null ? '大类' : '小类' }}</h2>
-            <p class="muted">
-              {{
-                form.parent_id == null
-                  ? '大类显示在左侧导航。名称、简介和顺序都可以继续调整。'
-                  : '小类显示在所属大类中。修改所属大类即可迁移整个小类，文章地址保持不变。'
-              }}
-            </p>
             <label
               >分类名称<input v-model="form.name" maxlength="80" required :disabled="busy" /></label
             ><label
@@ -469,7 +462,6 @@ onMounted(load);
           <p v-if="!children.length" class="wiki-empty">还没有小类，点击“新建小类”开始整理内容。</p>
           <details class="wiki-root-order">
             <summary>大类排序与刷新</summary>
-            <p class="muted">拖动同级分类调整顺序，也可以使用上移、下移按钮。</p>
             <div
               v-for="(top, index) in tops"
               :key="top.id"
