@@ -123,24 +123,28 @@ onMounted(async () => {
         class="btn primary"
         v-if="section === 'accounts'"
         to="/admin.html?section=accounts&tab=open"
-        >＋ 开通账号</RouterLink
+        ><span aria-hidden="true">＋</span> 开通账号</RouterLink
       >
-      <RouterLink
+      <button
+        type="button"
         class="btn primary"
         v-if="section === 'training' && !route.query.task_id"
-        :to="{
-          path: '/admin.html',
-          query: {
-            ...route.query,
-            section: 'training',
-            task_id: 'new',
-            tab: 'edit',
-            step: 1,
-            page: undefined,
-          },
-        }"
-        >＋ 新建训练任务</RouterLink
+        @click="
+          $router.push({
+            path: '/admin.html',
+            query: {
+              ...route.query,
+              section: 'training',
+              task_id: 'new',
+              tab: 'edit',
+              step: 1,
+              page: undefined,
+            },
+          })
+        "
       >
+        ＋ 新建训练任务
+      </button>
     </div>
     <header v-else class="forum-welcome admin-welcome">
       <div class="industrial-hero-dots" aria-hidden="true"></div>
