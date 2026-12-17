@@ -38,6 +38,13 @@ const battleBinding = computed(
 const battleCount = computed(
   () => (profile.value?.platform_counts || {})[battlePlatform.value] || 0,
 );
+const battleShare = computed(() => {
+  const total = profile.value?.total_count || 0;
+  return total ? Math.round((battleCount.value / total) * 100) : 0;
+});
+const recent = computed(() =>
+  profile.value?.recent_ac?.find((item) => item.platform === battlePlatform.value),
+);
 const battleDays = computed(() => heatmap.value[battlePlatform.value]?.days || {});
 const battleTotalHeat = computed(() => heatmap.value[battlePlatform.value]?.total || 0);
 
@@ -261,7 +268,7 @@ watch(
         <dl class="battle-basic">
           <div>
             <dt>该平台 AC</dt>
-            <dd>{{ battleCount }}</dd>
+            <dd>{{ battleCount }} <small class="battle-rating-max">占 {{ battleShare }}%</small></dd>
           </div>
           <div>
             <dt>累计 AC</dt>
@@ -281,6 +288,16 @@ watch(
         </dl>
       </div>
 
+      <p v-if="profile" class="battle-recent">
+        <template v-if="recent">
+          最近 AC · <strong>{{ recent.problem_name || recent.problem_id }}</strong>
+          · {{ date(recent.submit_time) }}
+        </template>
+        <template v-else-if="!battleBinding.account">
+          该平台还没有绑定账号，绑定并同步后这里会显示历史战绩。
+        </template>
+        <template v-else>最近 20 条 AC 中没有该平台的记录。</template>
+      </p>
       <div class="battle-analysis">
         <div><span>活跃天数</span><strong>{{ analysisValue(battleStats.activeDays) }}</strong></div>
         <div><span>近 30 天 AC</span><strong>{{ analysisValue(battleStats.recent30) }}</strong></div>
@@ -525,6 +542,12 @@ watch(
   font-size: 10.5px;
   font-weight: 500;
   color: var(--gh-fg-subtle, #7c8f8a);
+}
+.battle-recent {
+  margin: 12px 0 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  color: var(--gh-fg-muted, #566b6a);
 }
 .battle-analysis {
   display: grid;
