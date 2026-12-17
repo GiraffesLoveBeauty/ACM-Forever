@@ -205,9 +205,7 @@ onBeforeUnmount(() => {
   <section class="admin-panel sync-center">
     <header class="sync-center-header">
       <div>
-        <p class="eyebrow">MEMBER SYNC / OBSERVABILITY</p>
         <h2>成员同步中心</h2>
-        <p class="muted">集中查看成员各 OJ 的同步状态、失败原因和下一次重试时间。</p>
       </div>
       <div class="sync-center-actions">
         <button class="btn primary" :disabled="sending[`all:${filters.platform || 'all'}`]" @click="startAll">
@@ -221,10 +219,9 @@ onBeforeUnmount(() => {
     <div v-if="error" class="sync-feedback sync-feedback-error" role="alert">{{ error }}</div>
 
     <div class="sync-stats" aria-label="同步概览">
-      <button v-for="stat in stats" :key="stat.key" class="sync-stat" :class="stat.tone" @click="filters.status = stat.key; resetPage()">
+      <button v-for="stat in stats" :key="stat.key" class="sync-stat" :class="stat.tone" :title="stat.hint" @click="filters.status = stat.key; resetPage()">
         <span class="sync-stat-value">{{ snapshot.summary?.[stat.key] || 0 }}</span>
         <span class="sync-stat-label">{{ stat.label }}</span>
-        <small>{{ stat.hint }}</small>
       </button>
     </div>
 

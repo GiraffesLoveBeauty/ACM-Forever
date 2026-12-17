@@ -18,13 +18,7 @@ function showCollection(value) {
 </script>
 <template>
   <template v-if="manager">
-    <div class="admin-panel processing-intro">
-      <div>
-        <h2>题库管理</h2>
-        <p>
-          采集公开题面与样例，按平台原生难度和标签筛选。每日同步和手动采集在“采集与数据库工具”中管理。
-        </p>
-      </div>
+    <div v-if="route.query.action !== 'manual'" class="admin-panel processing-intro">
       <div class="chips">
         <button class="btn" :class="{ primary: !collection }" @click="showCollection(false)">
           题库浏览</button
@@ -33,19 +27,12 @@ function showCollection(value) {
         </button>
       </div>
     </div>
-    <ProblemCollection v-if="collection" />
+    <ProblemCollection v-if="collection && route.query.action !== 'manual'" />
     <ProblemDatabaseBrowser v-else />
   </template>
 </template>
 <style scoped>
 .processing-intro {
   margin-bottom: 24px;
-}
-.processing-intro h2 {
-  margin-top: 0;
-}
-.processing-intro p {
-  line-height: 1.8;
-  color: var(--muted, #697970);
 }
 </style>

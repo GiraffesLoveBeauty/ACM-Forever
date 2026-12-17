@@ -35,6 +35,7 @@ document.documentElement.classList.add(`theme-${theme}`);
 await import('./github-theme.css');
 /* themes.css 必须在 github-theme.css 之后加载：基础层里有同名令牌的 !important 声明 */
 await import('./themes.css');
+await import('./management.css');
 
 const app = createApp(App);
 const renderMath = (element) => window.renderForumMath?.(element);

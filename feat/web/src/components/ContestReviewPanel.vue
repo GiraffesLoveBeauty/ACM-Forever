@@ -102,6 +102,7 @@ onBeforeUnmount(() => {
 </script>
 <template>
   <section :class="props.personal ? 'card contest-review-panel' : 'admin-panel'">
+    <h2 v-if="!props.personal">比赛复盘</h2>
     <form class="filters contest-review-filters" @submit.prevent="load">
       <label v-if="!props.personal"
         >成员 QQ<input
@@ -138,7 +139,7 @@ onBeforeUnmount(() => {
       </article>
       <p v-if="!rows.length" class="empty">此比赛暂无题目记录，请先在个人中心同步提交数据。</p>
     </template>
-    <p v-else class="empty">请输入比赛 ID 查询本人的逐题复盘。</p>
+    <p v-else-if="props.personal" class="empty">请输入比赛 ID 查询本人的逐题复盘。</p>
   </section>
 </template>
 <style scoped>

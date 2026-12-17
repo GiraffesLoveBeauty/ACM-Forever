@@ -61,13 +61,17 @@ watch(tab, load, { immediate: true });
       :class="{ primary: tab === key }"
       @click="update({ tab: key })"
     >
-      {{ label }}</button
+      {{ label }} {{ tab === key ? rows.length : '' }}</button
     ><button class="btn" @click="load">刷新</button>
   </div>
   <section class="forum-moderation-list">
     <article v-for="item in rows" :key="item.id" class="forum-moderation-card">
       <div class="forum-post-meta">
-        <span class="forum-category-pill">{{ item.category_name || `举报 #${item.id}` }}</span
+        <span class="manage-avatar">{{
+          (item.author_name || item.reporter_name || '？').slice(0, 1)
+        }}</span
+        ><strong>{{ item.author_name || item.reporter_name }}</strong
+        ><span class="forum-category-pill">{{ item.category_name || `举报 #${item.id}` }}</span
         ><time>{{ date(item.created_at) }}</time>
       </div>
       <h2>
@@ -85,9 +89,7 @@ watch(tab, load, { immediate: true });
           </small></template
         >
       </h2>
-      <p class="forum-moderation-byline">
-        {{ tab === 'posts' ? '投稿人' : '举报人' }}：{{ item.author_name || item.reporter_name }}
-      </p>
+
       <p v-if="tab === 'reports'" class="forum-report-reason">举报理由：{{ item.reason }}</p>
       <PostCover
         :src="item.cover_url"
@@ -111,7 +113,7 @@ watch(tab, load, { immediate: true });
           v-model="reasons[item.id]"
           :disabled="busy"
           maxlength="1000"
-          rows="3"
+          rows="1"
           placeholder="请说明问题，以及建议如何修改。"
           :aria-invalid="Boolean(reasonErrors[item.id])"
           :aria-describedby="reasonErrors[item.id] ? `review-error-${item.id}` : undefined"
@@ -126,6 +128,7 @@ watch(tab, load, { immediate: true });
             ? { publish: '通过并发布', reject: '退回' }
             : { resolve: '确认并处理', dismiss: '驳回举报' }"
           :key="decision"
+          :class="{ primary: decision === 'publish' || decision === 'resolve' }"
           class="btn"
           :disabled="busy"
           @click="decide(item.id, decision)"

@@ -164,11 +164,12 @@ function openProcessing(row, action) {
 function supportsProcessing(platform) {
   return ['atcoder', 'codeforces'].includes(platform);
 }
+const tagView = computed(() => route.query.action === 'manual');
 function closeProcessing() {
   active.value = null;
-  if (route.query.action) {
+  if (route.query.action && route.query.problem_id) {
     const query = { ...route.query };
-    delete query.action;
+    if (!tagView.value) delete query.action;
     delete query.platform;
     delete query.problem_id;
     router.replace({ path: route.path, query });
@@ -218,11 +219,14 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="admin-section" aria-labelledby="problem-database-browser-heading">
+  <section
+    class="admin-section"
+    :class="{ 'tag-view': tagView }"
+    aria-labelledby="problem-database-browser-heading"
+  >
     <div class="admin-section-heading">
       <div>
-        <h2 id="problem-database-browser-heading">题库记录</h2>
-        <p>浏览采集保存的题面与样例，使用各平台原生难度和标签筛选。默认按题目时间从新到旧排列。</p>
+        <h2 id="problem-database-browser-heading">{{ tagView ? '题目标签' : '题库记录' }}</h2>
       </div>
       <button class="btn" type="button" :disabled="busy" @click="load(page)">
         {{ busy ? '正在读取…' : '刷新记录' }}
@@ -316,9 +320,9 @@ onMounted(() => {
               <th>题目</th>
               <th>难度</th>
               <th>标签</th>
-              <th>题面与样例</th>
-              <th>题目时间</th>
-              <th>题面与处理</th>
+              <th v-if="!tagView">题面与样例</th>
+              <th v-if="!tagView">题目时间</th>
+              <th>{{ tagView ? '标签操作' : '题面与处理' }}</th>
             </tr>
           </thead>
           <tbody>
@@ -353,7 +357,7 @@ onMounted(() => {
                         : '爬虫原始标签 · 尚未二次处理'
                 }}</small>
               </td>
-              <td>
+              <td v-if="!tagView">
                 <span class="problem-database-status" :class="statusClass(row)">
                   {{ statusName(row) }}
                 </span>
@@ -368,7 +372,7 @@ onMounted(() => {
                 <small v-else-if="row.translation_status === 'needs_review'">翻译待复核</small>
                 <small v-else-if="row.translation_status">待翻译</small>
               </td>
-              <td>
+              <td v-if="!tagView">
                 <span>{{ date(row.problem_time) }}</span
                 ><small>{{ timeLabel(row) }}</small
                 ><small>最近同步 {{ date(row.updated_at) }}</small>
@@ -376,7 +380,9 @@ onMounted(() => {
               <td>
                 <div class="problem-processing-actions">
                   <template v-if="supportsProcessing(row.platform)">
-                    <button class="btn" @click="openProcessing(row, 'translation')">AI 翻译</button>
+                    <button v-if="!tagView" class="btn" @click="openProcessing(row, 'translation')">
+                      AI 翻译
+                    </button>
                     <button class="btn" @click="openProcessing(row, 'annotation')">AI 标签</button>
                     <button class="btn" @click="openProcessing(row, 'manual')">人工标签</button>
                   </template>

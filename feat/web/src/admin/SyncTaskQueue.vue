@@ -106,7 +106,6 @@ onBeforeUnmount(() => {
 <template>
   <section class="admin-panel" aria-labelledby="sync-queue-heading">
     <h2 id="sync-queue-heading">任务队列</h2>
-    <p class="muted">查看成员同步和题库采集的进度、执行结果，或取消运行中的任务。</p>
     <form class="filters" @submit.prevent="load">
       <label
         >成员身份<select v-model="memberStatus" aria-label="成员身份">
@@ -119,7 +118,7 @@ onBeforeUnmount(() => {
       ><button class="btn primary">刷新任务</button
       ><RouterLink class="btn" to="/admin.html?section=problems&view=collection"
         >拉取题目</RouterLink
-      ><span class="muted">离开此模块停止刷新，后台任务继续执行。</span>
+      >
     </form>
 
     <article v-for="task in visibleRows" :key="task.id" class="list-item">

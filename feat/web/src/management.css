@@ -1,0 +1,973 @@
+#app .manage-shell {
+  --ui: var(--accent);
+  --soft: color-mix(in srgb, var(--ui) 9%, var(--panel));
+  --canvas: var(--bg);
+  --rule: var(--line);
+
+  color: var(--text);
+  font:
+    calc(14px * var(--font-scale, 1)) / 1.5 'Segoe UI',
+    'Microsoft YaHei',
+    sans-serif;
+}
+html.theme-original #app .manage-shell {
+  --ui: #1263e7;
+  --on-accent: white;
+  --gh-panel: white;
+  --gh-fg: #192235;
+  --gh-border: #e5eaf1;
+  --gh-fg-muted: #667389;
+  --gh-canvas-inset: #f6f8fb;
+  --canvas: #f6f8fb;
+  --rule: #e5eaf1;
+  --panel: white;
+  --muted: #667389;
+  --text: #192235;
+}
+#app .manage-shell {
+  .member-name,
+  .manage-heading,
+  .member-actions,
+  .member-actions > div {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .manage-tabs a {
+    color: inherit !important;
+    text-decoration: none !important;
+  }
+  .manage-tabs a:hover {
+    color: var(--ui) !important;
+    background: var(--soft);
+  }
+  .member-row small {
+    color: var(--muted) !important;
+    font-size: 13px;
+    display: block;
+  }
+  .manage-heading {
+    justify-content: space-between;
+  }
+  .manage-heading h1 {
+    font-size: 31px !important;
+    letter-spacing: -1px;
+    margin: 0;
+    color: var(--text) !important;
+  }
+  .manage-tabs {
+    display: flex;
+    gap: 28px;
+    border-bottom: 1px solid var(--rule);
+    margin: 15px 0 24px;
+    overflow: auto;
+    white-space: nowrap;
+  }
+  .manage-tabs a {
+    padding: 13px 1px;
+    border-bottom: 3px solid transparent;
+  }
+  .manage-tabs a.active {
+    color: var(--ui) !important;
+    border-color: currentColor;
+    font-weight: 600;
+  }
+  .admin-workspace,
+  .admin-module,
+  .admin-content {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    margin: 0;
+    padding: 0;
+    border: none !important;
+    background: none !important;
+    box-shadow: none !important;
+  }
+  .btn,
+  .account-management select,
+  .account-filters input,
+  .tt-filter :is(input, select) {
+    background: var(--panel) !important;
+    border: 1px solid var(--rule) !important;
+    border-radius: 10px !important;
+    padding: 8px 14px !important;
+    font: inherit !important;
+    min-height: 38px;
+    color: var(--text) !important;
+    box-shadow: none !important;
+    text-decoration: none !important;
+  }
+  .btn:hover:not(:disabled) {
+    background: var(--soft) !important;
+    color: var(--ui) !important;
+  }
+  .btn.primary {
+    background: var(--ui) !important;
+    color: var(--on-accent, white) !important;
+    border-color: transparent !important;
+  }
+  .btn.primary:hover:not(:disabled) {
+    filter: brightness(0.93);
+    background: var(--ui) !important;
+    color: var(--on-accent, white) !important;
+  }
+  .account-tabs:has(a:first-child[aria-current]),
+  .account-management > .admin-section-heading,
+  .account-scroll-hint,
+  .manage-tasks .workspace-heading,
+  .account-management > p.muted {
+    display: none !important;
+  }
+  .system-settings > .admin-panel,
+  .wiki-admin > :is(.wiki-admin-categories, .wiki-pages-admin),
+  .account-management,
+  .manage-tasks,
+  .forum-moderation-card {
+    position: relative;
+    display: block;
+    background: var(--panel) !important;
+    border: 1px solid var(--rule) !important;
+    border-radius: 18px !important;
+    box-shadow: 0 3px 10px #20345705 !important;
+    padding: 0 !important;
+    margin: 0;
+    overflow: hidden;
+  }
+  .account-filters,
+  .manage-tasks .tt-filter,
+  .member-actions,
+  .account-actions {
+    display: flex !important;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+    padding: 20px;
+    margin: 0;
+    background: none !important;
+    border: none !important;
+  }
+
+  .account-filters label:not(:first-child) {
+    flex: 0 1 148px;
+  }
+  .account-filters button:last-child {
+    margin-left: auto;
+  }
+  .manage-tasks tbody tr,
+  .forum-moderation-body,
+  .forum-review-reason-label textarea {
+    background: var(--panel) !important;
+  }
+  .forum-moderation-body {
+    padding: 0 !important;
+    color: var(--muted) !important;
+  }
+  .forum-review-reason-label textarea {
+    border: 1px solid var(--rule) !important;
+    padding: 9px 12px;
+  }
+  .account-results,
+  .account-management > p:not(.muted) {
+    padding: 16px;
+  }
+
+  :is(.account-filters, .tt-filter) label {
+    display: block;
+    font-size: 0 !important;
+    margin: 0;
+    min-width: 0;
+  }
+  :is(.account-filters, .tt-filter) label:first-child {
+    flex: 1;
+    max-width: 390px;
+    min-width: 185px;
+  }
+  :is(.account-filters, .tt-filter) label :is(input, select) {
+    font-size: 14px !important;
+    width: 100%;
+    margin: 0;
+    max-width: 100%;
+  }
+  .account-table-wrap,
+  .manage-tasks .tt-roster {
+    overflow: auto;
+    max-height: none;
+    box-shadow: none;
+    border: 0;
+    border-radius: 0;
+    margin: 0;
+  }
+  :is(.account-table, .manage-tasks .tt-table) {
+    border-collapse: collapse;
+    min-width: 0 !important;
+    width: 100%;
+    table-layout: auto;
+    font-variant-numeric: tabular-nums;
+  }
+  :is(.account-table, .manage-tasks .tt-table) :is(td, th) {
+    background: transparent !important;
+    padding: 14px !important;
+    vertical-align: middle;
+    border: 0 !important;
+    border-bottom: 1px solid var(--rule) !important;
+    color: var(--text) !important;
+    text-align: left;
+    width: auto !important;
+    font-size: 14px !important;
+  }
+  :is(.account-table, .manage-tasks .tt-table) th {
+    background: var(--canvas) !important;
+    color: var(--muted) !important;
+    font-size: 13px !important;
+    font-weight: 500;
+    padding-block: 11px !important;
+  }
+  .member-row td:last-child .btn,
+  .manage-tasks td .btn {
+    color: var(--ui) !important;
+    border: none !important;
+    padding: 6px !important;
+  }
+  .member-row small {
+    margin-top: 3px;
+  }
+  .member-actions,
+  .member-actions > div {
+    flex-wrap: wrap;
+  }
+  .manage-avatar {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 38px;
+    height: 38px;
+    background: #e4eeff;
+    color: #295dc3;
+    border-radius: 50%;
+    font-weight: 600;
+  }
+  :nth-child(3n + 2) .member-name .manage-avatar,
+  article:nth-child(3n + 2) .manage-avatar {
+    background: #f1eaff;
+    color: #744ab6;
+  }
+  :nth-child(3n) .member-name .manage-avatar,
+  article:nth-child(3n) .manage-avatar {
+    background: #dcf6ef;
+    color: #137863;
+  }
+  .member-status,
+  .manage-tasks .tt-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    border-radius: 20px !important;
+    background: #eef1f6 !important;
+    color: #5f6b80 !important;
+    font-size: 12px;
+    border: 0 !important;
+  }
+  .member-status:before,
+  .manage-tasks .tt-tag:before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+  .member-status.enabled,
+  .manage-tasks .tt-tag.active {
+    background: #e5f7f0 !important;
+    color: #087654 !important;
+  }
+  .manage-tasks .tt-tag.upcoming,
+  .forum-category-pill {
+    color: var(--ui) !important;
+    background: var(--soft) !important;
+  }
+  .manage-tasks .tt-title-button {
+    font-weight: 600;
+    color: var(--text) !important;
+  }
+  .manage-tasks .tt-progress {
+    height: 6px;
+    width: 110px;
+    border-radius: 9px;
+    overflow: hidden;
+    background: var(--rule) !important;
+    margin-top: 8px;
+  }
+  .manage-tasks .tt-progress span {
+    background: var(--ui) !important;
+  }
+  .manage-tasks .tt-table td.manage-pending {
+    color: #b85b00 !important;
+    font-weight: bold;
+  }
+  .admin-pagination,
+  .manage-tasks > .tt-note {
+    padding: 14px 20px;
+    margin: 0;
+    border: 0;
+    background: none !important;
+    color: var(--muted) !important;
+    font-size: 13px;
+  }
+  .forum-admin-tabs {
+    display: flex;
+    align-items: center;
+    gap: 0;
+    margin: 0 0 16px;
+  }
+  .forum-admin-tabs .btn:not(:last-child) {
+    border: 4px solid var(--rule) !important;
+    background: var(--rule) !important;
+    padding: 6px 15px !important;
+    border-radius: 12px 0 0 12px !important;
+  }
+  .forum-admin-tabs .btn:nth-child(2) {
+    border-radius: 0 12px 12px 0 !important;
+  }
+  .forum-admin-tabs .btn.primary:not(:last-child) {
+    background: var(--panel) !important;
+    color: var(--text) !important;
+    font-weight: bold !important;
+  }
+  .forum-admin-tabs button:last-child,
+  .forum-category-pill {
+    margin-left: auto;
+  }
+  .forum-moderation-card {
+    padding: 22px 26px !important;
+    margin-bottom: 16px;
+  }
+  .forum-post-meta,
+  .forum-moderation-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .forum-post-meta time {
+    order: -1;
+  }
+  .forum-post-meta :is(.manage-avatar, strong) {
+    order: -2;
+  }
+  .forum-moderation-card h2 {
+    font-size: 18px;
+    margin: 16px 0 6px;
+  }
+  .forum-moderation-actions {
+    justify-content: flex-end;
+    margin-top: 12px;
+  }
+  .forum-moderation-actions .primary {
+    order: 1;
+  }
+  .forum-review-reason-label {
+    font-size: 13px;
+    color: var(--muted);
+  }
+  .forum-review-reason-label textarea {
+    min-height: 40px;
+    border-radius: 10px;
+    width: 100%;
+  }
+}
+@media (max-width: 740px), (min-width: 901px) and (max-width: 1050px) {
+  #app .manage-shell {
+    .manage-heading h1 {
+      font-size: 23px !important;
+    }
+    .manage-tabs {
+      gap: 20px;
+      margin: 8px 0 16px;
+    }
+    .btn,
+    .forum-admin-tabs .btn:not(:last-child) {
+      padding: 7px 9px !important;
+      font-size: 13px !important;
+    }
+    .account-filters,
+    .manage-tasks .tt-filter,
+    .forum-moderation-card {
+      padding: 14px !important;
+    }
+    :is(.account-filters, .tt-filter) label:first-child {
+      min-width: 100%;
+      max-width: 100%;
+      flex-basis: 100%;
+    }
+    :is(.account-filters, .tt-filter) label {
+      max-width: 48%;
+    }
+    .account-filters label:not(:first-child) {
+      flex: 1 1 44%;
+    }
+    .account-filters select {
+      min-width: 0;
+    }
+    .account-table,
+    .manage-tasks .tt-table {
+      &,
+      tbody,
+      td {
+        display: block;
+      }
+      thead {
+        display: none;
+      }
+      tr {
+        display: grid;
+        grid-template-columns: 1fr auto;
+        padding: 15px;
+        gap: 10px;
+        border-top: 1px solid var(--rule);
+        align-items: center;
+      }
+      td {
+        padding: 0 !important;
+        border: none !important;
+        font-size: 13px !important;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        min-width: 0;
+      }
+      td:last-child:not([colspan]) {
+        grid-column: 2;
+        grid-row: 1;
+        text-align: right;
+      }
+      td[colspan] {
+        grid-column: 1/-1;
+      }
+    }
+    .member-row td:first-child {
+      grid-row: 1;
+      grid-column: 1;
+      width: 22px !important;
+    }
+    .member-row td:nth-child(2) {
+      grid-row: 1;
+      grid-column: 1;
+      margin-left: 26px;
+      pointer-events: none;
+    }
+    .member-row td:nth-child(3):before {
+      content: 'QQ ';
+    }
+    .member-row td:nth-child(4):before {
+      content: '登录 ';
+    }
+    .account-table thead,
+    .account-table thead tr {
+      display: block !important;
+    }
+    .account-table thead tr {
+      padding: 6px 14px;
+    }
+    .account-table thead th {
+      display: none;
+    }
+    .account-table thead th:first-child {
+      display: block !important;
+      width: 100% !important;
+      padding: 0 !important;
+      background: none !important;
+      border: 0 !important;
+    }
+    .account-table thead th:first-child:after {
+      content: ' 全选当前页';
+    }
+    .manage-tasks td:nth-child(4):before {
+      content: '达标 ';
+    }
+    .manage-tasks td:nth-child(5):before {
+      content: '待核验 ';
+    }
+    .forum-post-meta {
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+  }
+}
+
+/* Explicit mixed state for page selection, including keyboard focus. */
+#app .manage-shell input[type='checkbox'] {
+  appearance: none;
+  display: inline-grid;
+  place-content: center;
+  vertical-align: middle;
+  width: 16px !important;
+  height: 16px !important;
+  min-width: 16px !important;
+  min-height: 16px !important;
+  flex: 0 0 16px;
+  margin: 0;
+  padding: 0 !important;
+  border: 1.5px solid color-mix(in srgb, var(--muted) 55%, var(--panel)) !important;
+  border-radius: 5px !important;
+  background: var(--panel) !important;
+  box-shadow: none !important;
+  cursor: pointer;
+  &:hover:not(:disabled),
+  &:focus-visible {
+    outline: 3px solid var(--soft);
+    border-color: var(--ui) !important;
+  }
+  &:focus-visible {
+    outline-color: var(--ui);
+    outline-offset: 3px;
+  }
+  &:checked,
+  &:indeterminate {
+    background: var(--ui) !important;
+    border-color: var(--ui) !important;
+  }
+  &:checked::after {
+    content: '';
+    width: 5px;
+    height: 9px;
+    border: solid var(--on-accent, white);
+    border-width: 0 2px 2px 0;
+    transform: translateY(-1px) rotate(45deg);
+  }
+  &:indeterminate::after {
+    content: '';
+    width: 9px;
+    height: 2px;
+    background: var(--on-accent, white);
+    border: 0;
+    transform: none;
+  }
+  &:disabled {
+    background: var(--rule) !important;
+    opacity: 0.65;
+    cursor: not-allowed;
+  }
+  @media (forced-colors: active) {
+    appearance: auto;
+  }
+}
+#app .manage-shell .account-table tr:hover {
+  background: var(--soft) !important;
+}
+#app .manage-shell.training-section {
+  .admin-module > :is(.admin-panel, .card, .admin-section),
+  .tt-panel,
+  .tt-bar-actions {
+    background: var(--panel) !important;
+    padding: 22px !important;
+    margin: 0 0 18px;
+    border: 1px solid var(--rule) !important;
+    box-shadow: 0 3px 10px #20345705 !important;
+    border-radius: 18px !important;
+    min-width: 0;
+  }
+  .admin-section > .admin-panel,
+  .admin-module > .processing-intro {
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+    box-shadow: none !important;
+  }
+  .admin-section-heading > div > p,
+  .cf-message:empty {
+    display: none;
+  }
+  .admin-section-heading,
+  .sync-center-header,
+  .cf-section-heading {
+    margin: 0 0 18px;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  h2 {
+    color: var(--text) !important;
+    font-size: 19px !important;
+    margin: 0 0 14px;
+    letter-spacing: 0;
+  }
+  :is(.admin-section-heading, .cf-section-heading, .sync-center-header) h2 {
+    margin: 0;
+  }
+  :is(.processing-intro .chips, .sync-center-views, .cf-tabs, .tt-steps) {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    background: var(--panel) !important;
+    border: 1px solid var(--rule);
+    border-radius: 13px;
+    padding: 4px;
+    max-width: 100%;
+    margin: 0 0 16px;
+  }
+  .processing-intro .chips,
+  .tt-steps {
+    margin: 0;
+  }
+  :is(.processing-intro .chips, .sync-center-views, .cf-tabs, .tt-steps) :is(.btn, button) {
+    background: transparent !important;
+    border: none !important;
+    border-radius: 9px !important;
+    font: inherit !important;
+    color: var(--muted) !important;
+    padding: 8px 14px !important;
+    min-height: 36px;
+    &:is(.primary, [aria-selected='true'], [aria-current='step'], :hover:not(:disabled)) {
+      color: var(--ui) !important;
+      background: var(--soft) !important;
+      font-weight: 600 !important;
+    }
+  }
+  .admin-module
+    :is(
+      input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']),
+      select,
+      textarea
+    ) {
+    border: 1px solid var(--rule) !important;
+    border-radius: 10px !important;
+    padding: 8px 12px !important;
+    min-width: 0;
+    max-width: 100%;
+    min-height: 38px;
+    background: var(--panel) !important;
+    color: var(--text) !important;
+    font-size: 14px !important;
+    &:focus {
+      outline: 2px solid var(--ui);
+      outline-offset: 1px;
+    }
+  }
+  .cf-metric,
+  .sync-stat,
+  .tt-stat,
+  .sync-filters,
+  .tt-steps b {
+    background: var(--canvas) !important;
+    border: 1px solid var(--rule) !important;
+    border-radius: 12px !important;
+  }
+  .cf-metric strong,
+  .tt-steps b,
+  .sync-gate-icon,
+  .tt-title-button,
+  .admin-jump {
+    color: var(--ui) !important;
+  }
+  .cf-metric strong {
+    font:
+      600 24px/1.3 'Segoe UI',
+      sans-serif;
+  }
+  .sync-stats {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .sync-stat {
+    padding: 14px;
+    min-width: 0;
+  }
+  .sync-stat:hover {
+    border-color: var(--ui) !important;
+  }
+  .sync-gate:not(.blocked) {
+    padding: 10px 16px;
+    border-radius: 12px;
+  }
+  .admin-table-wrap,
+  .sync-table-wrap {
+    overflow: auto;
+    max-width: 100%;
+    border-radius: 12px;
+  }
+  :is(.admin-table, .sync-table, .cf-table) th {
+    background: var(--canvas) !important;
+    color: var(--muted) !important;
+    font-size: 13px;
+    white-space: nowrap;
+  }
+  :is(.admin-table, .sync-table, .cf-table) :is(td, th) {
+    border-color: var(--rule) !important;
+    padding: 12px;
+    vertical-align: middle;
+  }
+  .problem-database-table {
+    width: 100%;
+    table-layout: auto;
+    min-width: 960px;
+  }
+  .problem-database-title {
+    min-width: 145px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .problem-database-table td:nth-child(7) {
+    white-space: normal;
+    min-width: 132px;
+  }
+  .problem-database-table small {
+    display: block;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .problem-processing-actions {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 6px;
+    min-width: 146px;
+  }
+  .problem-processing-actions .btn {
+    padding: 5px 8px !important;
+    font-size: 13px !important;
+    min-height: 30px;
+    white-space: nowrap;
+  }
+  .tag-view .problem-database-table {
+    min-width: 740px;
+  }
+
+  .tag-view .problem-processing-actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .contest-review-filters {
+    margin: 0;
+    align-items: end;
+    gap: 14px;
+  }
+  .tt-bar-actions {
+    padding: 12px 16px !important;
+  }
+  @media (max-width: 1100px) {
+    .sync-stats {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 650px) {
+    .manage-tabs {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 4px;
+      background: var(--panel);
+      padding: 5px;
+      border-radius: 12px;
+    }
+    .manage-tabs a {
+      font-size: 13px;
+      text-align: center;
+      border: 0;
+      padding: 9px 0;
+      border-radius: 9px;
+      white-space: normal;
+      display: grid;
+      place-items: center;
+    }
+    .manage-tabs a.active {
+      background: var(--soft);
+    }
+    .cf-recent-filters label {
+      display: grid;
+      grid-template-columns: 84px minmax(0, 1fr);
+      align-items: center;
+    }
+    .cf-recent-filters label :is(input, select) {
+      width: 100%;
+    }
+    .problem-database-filters > * {
+      grid-column: 1/-1;
+    }
+    .sync-stats .sync-stat:last-child {
+      grid-column: 1/-1;
+    }
+    .sync-stats .sync-stat:last-child .sync-stat-value {
+      display: inline;
+      margin-right: 8px;
+    }
+    .sync-stats .sync-stat:last-child .sync-stat-label {
+      display: inline;
+    }
+
+    .admin-module > :is(.admin-panel, .card, .admin-section):not(.processing-intro),
+    .tt-panel {
+      padding: 14px !important;
+    }
+    .sync-stats,
+    .cf-metrics {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .cf-recent-filters,
+    .problem-database-filters,
+    .contest-review-filters {
+      display: grid;
+      grid-template-columns: 1fr;
+    }
+    .tt-steps button,
+    .processing-intro .chips .btn {
+      padding: 7px !important;
+      font-size: 13px !important;
+    }
+    .tt-steps {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+    }
+    .tt-steps b {
+      display: none;
+    }
+  }
+}
+
+#app .manage-shell {
+  .system-settings {
+    display: grid;
+    grid-template-columns: minmax(290px, 2fr) minmax(470px, 3fr);
+    gap: 18px;
+  }
+  .system-settings > .admin-panel {
+    padding: 24px !important;
+    min-width: 0;
+  }
+  .system-settings > .admin-panel:last-child {
+    grid-column: 1/-1;
+  }
+  .system-settings h2,
+  .wiki-admin .wiki-editor-main > h2 {
+    margin: 0 0 20px;
+    font-size: 19px;
+    color: var(--text) !important;
+  }
+  .system-settings .filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: 10px;
+    padding: 0;
+    margin: 0;
+    background: none !important;
+    border: 0;
+  }
+  .system-settings .filters label {
+    display: grid;
+    gap: 8px;
+    flex: 1 1 175px;
+    max-width: 340px;
+    font-size: 14px;
+    color: var(--muted);
+  }
+  .system-settings .filters input,
+  .wiki-admin :is(input:not([type='checkbox'], [type='radio'], [type='file']), textarea, select) {
+    background: var(--panel) !important;
+    color: var(--text) !important;
+    border: 1px solid var(--rule) !important;
+    border-radius: 10px !important;
+    padding: 9px 12px !important;
+    font-size: 14px !important;
+    min-width: 0;
+    max-width: 100%;
+    &:focus {
+      outline: 2px solid var(--ui);
+      outline-offset: 1px;
+    }
+  }
+  .system-settings .filters input {
+    width: 100%;
+    height: 40px;
+    margin: 0;
+  }
+  .setting-title,
+  .wiki-tools,
+  .system-settings .list-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 16px;
+  }
+  .setting-title h2 {
+    margin: 0;
+  }
+  .setting-status {
+    margin: 16px 0 0;
+    overflow-wrap: anywhere;
+    color: var(--muted);
+  }
+  .setting-status + :is(form, .list-item) {
+    margin-top: 18px;
+  }
+  .setting-badge {
+    background: var(--canvas);
+    color: var(--muted);
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 13px;
+  }
+  .wiki-admin {
+    --gh-link: var(--ui);
+  }
+  .wiki-admin .wiki-admin-tabs {
+    display: flex;
+    gap: 4px;
+    padding: 4px;
+    border: 1px solid var(--rule);
+    border-radius: 13px;
+    background: var(--panel);
+  }
+  .wiki-admin .wiki-admin-tabs a {
+    min-height: 0;
+    padding: 8px 14px;
+    color: var(--muted) !important;
+    border-radius: 9px;
+    font-size: 14px;
+    text-decoration: none;
+    &:hover,
+    &[aria-current='page'] {
+      color: var(--ui) !important;
+      background: var(--soft);
+      font-weight: 600;
+    }
+  }
+  .wiki-admin > :is(.wiki-admin-categories, .wiki-pages-admin) {
+    overflow: visible;
+  }
+  .wiki-admin .filters {
+    border-radius: 18px 18px 0 0;
+    background: var(--panel) !important;
+  }
+  .wiki-admin .wiki-danger {
+    color: #b83239 !important;
+  }
+  .wiki-admin .wiki-empty {
+    text-align: center;
+    padding: 32px 12px;
+    color: var(--muted);
+    border-radius: 12px;
+  }
+  @media (max-width: 1120px) {
+    .system-settings {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 650px) {
+    .system-settings > .admin-panel {
+      padding: 16px !important;
+    }
+    .system-settings .filters label {
+      flex-basis: 100%;
+      max-width: none;
+    }
+    .system-settings .filters .btn {
+      flex: 1;
+    }
+    .wiki-admin .wiki-admin-tabs a {
+      padding: 7px 9px;
+      font-size: 13px;
+    }
+    .wiki-tools {
+      flex-wrap: wrap;
+    }
+  }
+}
