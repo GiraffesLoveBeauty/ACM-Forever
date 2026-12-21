@@ -47,7 +47,6 @@ from .account_lifecycle_service import (
 )
 from .account_registration_service import register_again
 from . import binding_service
-from . import member_credentials
 from . import rating_service, member_profile_service
 from .binding_service import clear_platform_records as _clear_platform_records
 
@@ -2580,37 +2579,6 @@ async def api_me_heatmap():
             "difficulty": difficulty,
             "days": days,
         })
-    finally:
-        await db.close()
-
-
-@api.route("/me/bindings/<platform>/credential", methods=["PUT", "DELETE"])
-@member_required
-async def api_me_platform_credential(platform):
-    """成员为某平台保存/清除自己的登录态（目前仅洛谷）。"""
-    qq_id = _me_qq_id()
-    canonical, _, _ = binding_service.platform_spec(platform)
-    if canonical not in member_credentials.CREDENTIAL_PLATFORMS:
-        return jsonify({"success": False, "message": "该平台不需要单独设置登录态。"}), 400
-    db = await get_db()
-    try:
-        if request.method == "DELETE":
-            await member_credentials.clear_secret(db, qq_id, canonical)
-            await db.commit()
-            return jsonify({"success": True, "message": "已清除该平台的 Cookie。", "credential_set": False})
-        data = await request.get_json(silent=True) or {}
-        secret = member_credentials.normalize_secret(data.get("cookie"))
-        if not secret:
-            return jsonify({"success": False, "message": "请填写 Cookie。"}), 400
-        if canonical == "luogu" and not member_credentials.looks_like_luogu_cookie(secret):
-            return jsonify({
-                "success": False,
-                "message": "Cookie 里需要同时包含 __client_id 与 _uid 两项。",
-            }), 400
-        await binding_service.reserve(db, qq_id, canonical, "credential", identity=request.web_identity)
-        await member_credentials.set_secret(db, qq_id, canonical, secret)
-        await db.commit()
-        return jsonify({"success": True, "message": "Cookie 已保存，重新同步后即可拿到提交时间。", "credential_set": True})
     finally:
         await db.close()
 

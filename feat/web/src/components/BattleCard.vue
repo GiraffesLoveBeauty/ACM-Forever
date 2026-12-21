@@ -255,7 +255,7 @@ watch(
           <p class="battle-name">{{ profile?.user?.name || '未设置昵称' }}</p>
           <p class="battle-handle">
             {{ battleBinding.account || '未绑定账号' }} ·
-            {{ SYNC_LABELS[battleBinding.sync_status] || '未同步' }}
+            {{ battlePlatform === 'luogu' ? '已停用' : SYNC_LABELS[battleBinding.sync_status] || '未同步' }}
           </p>
         </div>
         <dl class="battle-basic">

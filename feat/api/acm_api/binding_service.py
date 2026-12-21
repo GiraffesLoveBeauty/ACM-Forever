@@ -12,7 +12,6 @@ from .auth_service import verify_password
 from .account_lifecycle_service import require_active_user, require_web_actor
 from .cf_client import cf_request, CFUnavailable
 from .crawler import Crawler
-from . import member_credentials
 
 BINDING_FIELDS = {
     "cf": ("cf_handle", "codeforces"), "codeforces": ("cf_handle", "codeforces"),
@@ -336,7 +335,6 @@ async def bindings_summary(db, qq_id):
     for item in result:
         provenance = await row(db, "SELECT source,owner_verified_at,existence_status FROM binding_provenance WHERE qq_id=? AND platform=? AND binding_version=? AND account_canonical=?", (qq_id, item["platform"], user[platform_spec(item["platform"])[2]], item["account"].casefold()))
         item["provenance"] = dict(provenance) if provenance else None
-        item["credential_set"] = bool(await member_credentials.get_secret(db, qq_id, item["platform"]))
     return result
 
 async def record_provenance(db, qq_id, platform, source, *, actor=None, batch_id=None, now=None):
