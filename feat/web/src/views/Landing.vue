@@ -1,39 +1,34 @@
-<script setup>
-import Announcements from './Announcements.vue';
-</script>
 <template>
   <main class="landing" aria-label="首页">
-    <Announcements>
-      <figure class="landing-journey" aria-label="思考、灵感、解决">
-        <ol class="landing-stages" aria-hidden="true">
-          <li class="landing-stage stage-think">
-            <span class="stage-tile">
-              <span class="stage-mark">
-                <span class="thought-cloud" />
-                <span class="thought-dots" />
-              </span>
+    <figure class="landing-journey" aria-label="思考、灵感、解决">
+      <ol class="landing-stages" aria-hidden="true">
+        <li class="landing-stage stage-think">
+          <span class="stage-tile">
+            <span class="stage-mark">
+              <span class="thought-cloud" />
+              <span class="thought-dots" />
             </span>
-          </li>
-          <li class="landing-stage stage-idea">
-            <span class="stage-tile">
-              <span class="stage-mark">
-                <span class="bulb-rays" />
-                <span class="bulb-glass" />
-                <span class="bulb-base" />
-              </span>
+          </span>
+        </li>
+        <li class="landing-stage stage-idea">
+          <span class="stage-tile">
+            <span class="stage-mark">
+              <span class="bulb-rays" />
+              <span class="bulb-glass" />
+              <span class="bulb-base" />
             </span>
-          </li>
-          <li class="landing-stage stage-solve">
-            <span class="stage-tile">
-              <span class="stage-mark">
-                <span class="balloon-body" />
-                <span class="balloon-string" />
-              </span>
+          </span>
+        </li>
+        <li class="landing-stage stage-solve">
+          <span class="stage-tile">
+            <span class="stage-mark">
+              <span class="balloon-body" />
+              <span class="balloon-string" />
             </span>
-          </li>
-        </ol>
-      </figure>
-    </Announcements>
+          </span>
+        </li>
+      </ol>
+    </figure>
   </main>
 </template>
 
@@ -45,7 +40,7 @@ import Announcements from './Announcements.vue';
 .landing-journey {
   display: grid;
   place-items: center;
-  min-height: 280px;
+  min-height: max(280px, 75svh);
   margin: 0;
   padding: 24px 12px;
   background: var(--hero-bg);

@@ -1,4 +1,5 @@
 <script setup>
+import Landing from './Landing.vue';
 import { computed, ref, watch, onUnmounted } from 'vue';
 import { auth, date, showError } from '../lib/api.js';
 import { categories, useAnnouncements } from '../lib/announcements.js';
@@ -147,10 +148,14 @@ const shortDate = new Intl.DateTimeFormat('zh-CN', {
         <p class="body">{{ detail.body }}</p>
       </template>
     </dialog>
-    <slot v-if="!loading && !error && !items.length" />
   </div>
+  <Landing :class="{ 'has-bulletins': loading || error || items.length }" />
 </template>
 <style scoped>
+.has-bulletins :deep(.landing-journey) {
+  display: none;
+}
+
 .bulletins {
   width: min(1120px, 94%);
   margin: 28px auto 60px;

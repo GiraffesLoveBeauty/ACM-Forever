@@ -99,6 +99,16 @@ async def save(item_id=None):
             await db.execute("DELETE FROM announcements WHERE id=?", (item_id,))
         else:
             if pinned:
+                async with db.execute("SELECT id,version FROM announcements WHERE pinned=1") as cursor:
+                    current = await cursor.fetchone()
+                expected = data.get("expected_pin")
+                if expected is not None and (
+                    not isinstance(expected, dict)
+                    or any(type(expected.get(key)) is not int for key in ("id", "version"))
+                ):
+                    return jsonify(message="置顶版本格式有误。"), 400
+                if expected != (dict(current) if current else None):
+                    return jsonify(message="置顶公告已变更，列表已刷新，请重新确认。"), 409
                 await db.execute("UPDATE announcements SET pinned=0,version=version+1 WHERE pinned=1 AND id<>?",
                                  (item_id or 0,))
             if item_id is None:

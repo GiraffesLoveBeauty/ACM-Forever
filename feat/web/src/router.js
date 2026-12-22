@@ -56,7 +56,7 @@ const router = createRouter({
       path: '/',
       name: 'landing',
       alias: '/index.html',
-      component: () => import('./views/Landing.vue'),
+      component: () => import('./views/Announcements.vue'),
       meta: { public: true, title: '首页', forumEntry: true },
     },
     {

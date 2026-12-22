@@ -49,13 +49,16 @@ async function save(method, item) {
       : method === 'DELETE'
         ? { version: item.version }
         : item;
-  const prior = items.value.find((row) => row.pinned && row.id !== item.id);
-  if (body.pinned && prior && !confirm('置顶后「' + prior.title + '」将取消置顶，是否继续？'))
+  const prior = items.value.find((row) => row.pinned);
+  if (body.pinned && prior && prior.id !== item.id && !confirm('置顶后「' + prior.title + '」将取消置顶，是否继续？'))
     return;
   busy.value = true;
   warning.value = '';
   try {
-    await request('/announcements' + (item.id ? '/' + item.id : ''), { method, body });
+    const payload = body.pinned
+      ? { ...body, expected_pin: prior ? { id: prior.id, version: prior.version } : null }
+      : body;
+    await request('/announcements' + (item.id ? '/' + item.id : ''), { method, body: payload });
     draft.value = null;
     notify(
       {
