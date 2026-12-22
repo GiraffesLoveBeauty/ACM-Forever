@@ -51,6 +51,8 @@ async def connect_db(db_path):
         "CREATE TABLE IF NOT EXISTS users (qq_id TEXT PRIMARY KEY, name TEXT NOT NULL, cf_handle TEXT, luogu_id TEXT, nowcoder_id TEXT, atcoder_handle TEXT, status TEXT, school TEXT, last_sync_timestamp INTEGER DEFAULT 0);"
     )
     await migrate_account_lifecycle(db)
+    # The retired member-cookie table held only Luogu login secrets.
+    await db.execute("DROP TABLE IF EXISTS member_platform_credentials")
     await db.execute(
         "CREATE TABLE IF NOT EXISTS web_accounts ("
         "qq_id TEXT PRIMARY KEY REFERENCES users(qq_id) ON DELETE CASCADE, "
@@ -79,9 +81,6 @@ async def connect_db(db_path):
     )
     await db.execute(
         "CREATE TABLE IF NOT EXISTS challenges (id INTEGER PRIMARY KEY AUTOINCREMENT, month TEXT NOT NULL UNIQUE, title TEXT NOT NULL, target_count INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1, created_at INTEGER NOT NULL)"
-    )
-    await db.execute(
-        "CREATE TABLE IF NOT EXISTS member_platform_credentials (qq_id TEXT NOT NULL, platform TEXT NOT NULL, secret TEXT NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY(qq_id, platform))"
     )
     await db.execute(
         "CREATE TABLE IF NOT EXISTS notification_preferences (qq_id TEXT PRIMARY KEY, inactive_days INTEGER NOT NULL DEFAULT 7, enabled INTEGER NOT NULL DEFAULT 0, last_notified_at INTEGER NOT NULL DEFAULT 0)"

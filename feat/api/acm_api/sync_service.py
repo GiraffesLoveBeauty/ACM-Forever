@@ -215,24 +215,8 @@ class SyncMixin:
                 failure=result,
             )
         return result
-    async def _member_crawler_config(self, platform, user):
-        """洛谷优先使用成员自备 Cookie，没有则回退到服务器级配置。"""
-        config = self._crawler_config()
-        if platform != "luogu":
-            return config
-        from .member_credentials import get_secret
-        try:
-            secret = await get_secret(self.db, str(user["qq_id"]), "luogu")
-        except Exception:
-            secret = ""
-        if secret:
-            merged = dict(config)
-            merged["luogu_cookie"] = secret
-            return merged
-        return config
-
     async def _fetch_platform_with_limit(self, platform, fetcher, session, user, start_timestamp):
-        platform_config = await self._member_crawler_config(platform, user)
+        platform_config = self._crawler_config()
 
         async def fetch():
             if platform == "codeforces":
