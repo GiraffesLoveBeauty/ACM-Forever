@@ -8,16 +8,19 @@ function forumLink(page) {
 }
 
 async function expectLanding(page) {
-  const artwork = page
+  const workbench = page
     .getByRole('main', { name: '首页' })
-    .getByRole('figure', { name: '思考、灵感、解决', exact: true });
-  await expect(artwork).toBeVisible();
-  const icons = artwork.locator('.stage-tile');
-  await expect(icons).toHaveCount(3);
-  for (const icon of await icons.all()) await expect(icon).toBeVisible();
-  await expect(artwork).toHaveText('', { useInnerText: true });
+    .getByRole('region', { name: '让算法每一步都看得见', exact: true });
+  await expect(workbench).toBeVisible();
+  const canvas = workbench.getByRole('img', { name: 'BFS 交互式图编辑画布' });
+  await expect(canvas).toBeVisible();
+  const nodes = canvas.locator('.algo-node');
+  await expect(nodes).toHaveCount(7);
+  for (const node of await nodes.all()) await expect(node).toBeVisible();
+  await expect(workbench.getByLabel('选择算法')).toHaveValue('bfs');
+  await expect(workbench.getByLabel('逐步执行代码')).toBeVisible();
   await expect(page.locator('#forum-feed')).toHaveCount(0);
-  return { artwork, icons };
+  return { workbench, canvas, nodes };
 }
 
 async function dragForumLink(page, link, touch, destination) {
@@ -71,7 +74,7 @@ async function expectSamePosition(link, previous) {
     .toBeLessThan(24);
 }
 
-test('home shows the illustrated sequence and leaves forum loading to the entrance link', async ({
+test('home shows the algorithm editor and leaves forum loading to the entrance link', async ({
   page,
 }) => {
   const forumRequests = [];
@@ -125,61 +128,53 @@ test('Tab reaches the forum entrance before the leaderboard controls', async ({ 
   await expect(page.getByRole('heading', { name: '探索版块' })).toBeFocused();
 });
 
-test('the home illustration is fully visible with reduced motion enabled', async ({ page }) => {
+test('the algorithm editor stays visible with reduced motion enabled', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  const { artwork, icons } = await expectLanding(page);
-  expect(await artwork.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(
+  const { workbench, nodes } = await expectLanding(page);
+  expect(await workbench.evaluate((element) => element.getAnimations({ subtree: true }).length)).toBe(
     0,
   );
   expect(
-    await icons.evaluateAll((elements) =>
+    await nodes.evaluateAll((elements) =>
       elements.every((element) => element.checkVisibility({ opacityProperty: true })),
     ),
   ).toBe(true);
 });
 
-test('the home illustration keeps visible fills in forced colors', async ({ page }) => {
+test('the algorithm graph keeps visible nodes and edges in forced colors', async ({ page }) => {
   for (const colorScheme of ['light', 'dark']) {
     await page.emulateMedia({ colorScheme, forcedColors: 'active', reducedMotion: 'reduce' });
     await page.goto('/');
-    const { artwork } = await expectLanding(page);
-
-    for (const shape of ['.thought-cloud', '.bulb-glass', '.balloon-body']) {
-      const { fill, foreground, tile } = await artwork.locator(shape).evaluate((element) => {
-        const style = getComputedStyle(element);
-        return {
-          fill: style.backgroundColor,
-          foreground: style.color,
-          tile: getComputedStyle(element.closest('.stage-tile')).backgroundColor,
-        };
-      });
-      expect(fill, `${colorScheme} ${shape}`).toBe(foreground);
-      expect(fill, `${colorScheme} ${shape}`).not.toBe(tile);
-    }
+    const { canvas } = await expectLanding(page);
+    const palette = await canvas.evaluate((element) => ({
+      surface: getComputedStyle(element).backgroundColor,
+      nodeFill: getComputedStyle(element.querySelector('.algo-node circle')).fill,
+      nodeStroke: getComputedStyle(element.querySelector('.algo-node circle')).stroke,
+      label: getComputedStyle(element.querySelector('.algo-node-name')).fill,
+      edgeStroke: getComputedStyle(element.querySelector('.algo-edge-path')).stroke,
+    }));
+    expect(palette.nodeStroke, `${colorScheme} node outline`).not.toBe(palette.nodeFill);
+    expect(palette.label, `${colorScheme} node label`).not.toBe(palette.nodeFill);
+    expect(palette.edgeStroke, `${colorScheme} edge`).not.toBe(palette.surface);
+    expect(palette.edgeStroke).not.toBe('none');
   }
 });
 
-test('the home illustration and forum entrance follow the selected theme', async ({ page }) => {
+test('the algorithm editor and forum entrance follow the selected theme', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/');
-  const { artwork } = await expectLanding(page);
+  const { workbench } = await expectLanding(page);
   const link = forumLink(page);
   const initialPosition = await link.boundingBox();
 
   async function readPalette() {
-    const art = await artwork.evaluate((element) => {
-      const colors = { surface: getComputedStyle(element).backgroundColor };
-      for (const [index, tile] of Array.from(element.querySelectorAll('.stage-tile')).entries()) {
-        const { color, backgroundColor, borderTopColor } = getComputedStyle(tile);
-        colors[`stage ${index + 1} icon`] = color;
-        colors[`stage ${index + 1} tile`] = backgroundColor;
-        colors[`stage ${index + 1} border`] = borderTopColor;
-      }
-      colors.bulb = getComputedStyle(element.querySelector('.bulb-glass')).backgroundImage;
-      colors.balloon = getComputedStyle(element.querySelector('.balloon-body')).backgroundImage;
-      return colors;
-    });
+    const editor = await workbench.evaluate((element) => ({
+      'editor text': getComputedStyle(element).color,
+      'editor surface': getComputedStyle(element.querySelector('.algo-board')).backgroundColor,
+      'graph surface': getComputedStyle(element.querySelector('.algo-graph')).backgroundColor,
+      'forum link': getComputedStyle(element.querySelector('.algo-forum-link')).color,
+    }));
     const entrance = await link.evaluate(async (element) => {
       // Selecting a swatch updates aria-pressed before the color transitions finish.
       await Promise.all(element.getAnimations().map((animation) => animation.finished));
@@ -190,7 +185,7 @@ test('the home illustration and forum entrance follow the selected theme', async
         'entrance rim': borderTopColor,
       };
     });
-    return { ...art, ...entrance };
+    return { ...editor, ...entrance };
   }
 
   const palettes = [];
