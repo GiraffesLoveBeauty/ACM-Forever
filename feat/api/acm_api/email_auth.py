@@ -27,12 +27,6 @@ async def initialize(app, db):
     sender = os.getenv("RESEND_FROM", "").strip() or DEFAULT_SENDER
     enabled = os.getenv("ACM_PUBLIC_REGISTRATION", "").lower() in ("true", "1", "yes")
     app.config.update(RESEND_API_KEY=key, RESEND_FROM=sender)
-    await db.execute("""CREATE TABLE IF NOT EXISTS email_codes(
-        id INTEGER PRIMARY KEY, qq_id TEXT NOT NULL, purpose TEXT NOT NULL,
-        ip TEXT NOT NULL, issued INTEGER NOT NULL, digest TEXT, attempts INTEGER DEFAULT 0,
-        ready INTEGER DEFAULT 0, epoch INTEGER NOT NULL, version INTEGER NOT NULL)""")
-    for field in ("qq_id", "ip", "issued"):
-        await db.execute(f"CREATE INDEX IF NOT EXISTS email_codes_{field} ON email_codes({field},issued)")
     await policy.initialize(app, db, enabled)
 
 

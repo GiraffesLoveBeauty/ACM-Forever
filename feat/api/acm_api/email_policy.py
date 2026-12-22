@@ -39,13 +39,6 @@ async def initialize(app, db, enabled):
         TURNSTILE_SECRET_KEY=os.getenv("TURNSTILE_SECRET_KEY", "").strip(),
         TURNSTILE_HOSTNAMES={h.strip().lower() for h in os.getenv(
             "TURNSTILE_HOSTNAMES", "acm.cjluacmpanle.top").split(",") if h.strip()})
-    await db.execute("CREATE TABLE IF NOT EXISTS email_policy(id INTEGER PRIMARY KEY CHECK(id=1), deadline INTEGER NOT NULL)")
-    await db.execute("CREATE TABLE IF NOT EXISTS email_settings(id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)")
-    await db.execute("""CREATE TABLE IF NOT EXISTS email_daily(
-        day INTEGER PRIMARY KEY, attempts INTEGER DEFAULT 0, accepted INTEGER DEFAULT 0,
-        failed INTEGER DEFAULT 0, limited INTEGER DEFAULT 0, rejected INTEGER DEFAULT 0,
-        register_count INTEGER DEFAULT 0, bind_count INTEGER DEFAULT 0, reset_count INTEGER DEFAULT 0)""")
-    await db.execute("CREATE TABLE IF NOT EXISTS email_tokens(hash TEXT PRIMARY KEY, expires INTEGER NOT NULL)")
     await db.execute("INSERT OR IGNORE INTO email_settings VALUES(1,?)",
                      (json.dumps(dict(DEFAULTS, registration=enabled)),))
     if (await settings(db))["registration"] and ready(app.config):

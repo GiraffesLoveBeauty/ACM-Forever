@@ -218,3 +218,18 @@ class EmailAuthTests(unittest.IsolatedAsyncioTestCase):
         await self.post("send-code", 429, purpose="bind")
         await self.post("send-code", purpose="reset", qq_id="777777")
         self.assertEqual(self.mail.await_count, 2)
+
+
+class EmailSchemaTests(unittest.IsolatedAsyncioTestCase):
+    async def test_standalone_database_has_schema_without_starting_binding_window(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "standalone.db"
+            for _ in range(2):
+                db = await connect_db(path)
+                try:
+                    self.assertIsNone(await email_policy.deadline(db))
+                    for table in ("email_codes", "email_settings", "email_daily", "email_tokens"):
+                        async with db.execute(f"SELECT COUNT(*) FROM {table}") as cursor:
+                            self.assertEqual((await cursor.fetchone())[0], 0)
+                finally:
+                    await db.close()
