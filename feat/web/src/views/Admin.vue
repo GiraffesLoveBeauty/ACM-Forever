@@ -14,6 +14,7 @@ const modules = {
   contests: defineAsyncComponent(() => import('../admin/Contests.vue')),
   'sync-center': defineAsyncComponent(() => import('../admin/SyncWorkspace.vue')),
   moderation: defineAsyncComponent(() => import('../admin/Moderation.vue')),
+  email: defineAsyncComponent(() => import('../admin/Email.vue')),
   settings: defineAsyncComponent(() => import('../admin/Settings.vue')),
   wiki: defineAsyncComponent(() => import('../admin/Wiki.vue')),
 };
@@ -31,6 +32,7 @@ const icons = {
   'sync-center': '⇄',
   announcements: '◈',
   moderation: '☷',
+  email: '✉',
   settings: '⚙',
   wiki: '▧',
   'tag-management': '▧',
@@ -45,6 +47,7 @@ const GROUP_TITLES = {
   'sync-center': '训练与题目',
   announcements: '社区与系统',
   moderation: '社区与系统',
+  email: '社区与系统',
   settings: '社区与系统',
   wiki: '社区与系统',
 };

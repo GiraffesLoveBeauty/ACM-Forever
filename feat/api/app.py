@@ -11,6 +11,8 @@ from urllib.parse import unquote, urlencode, urlsplit
 from quart import Quart, abort, jsonify, redirect, request, send_from_directory
 
 from .acm_api.backend_api import api
+from .acm_api import email_auth
+from .acm_api.web_account_service import valid_qq
 from .acm_api.bot_api import bot_api
 from .acm_api.account_closure_api import account_closure_api
 from .acm_api.account_closure_cleanup import ClosureCleanup
@@ -216,6 +218,7 @@ def create_app(*, daily_problem_sync=False, member_sync=False, training_sync=Fal
             raise RuntimeError("Set ACM_WEBUI_SECRET_KEY before starting the API service.")
         db = await connect_db(db_path)
         try:
+            await email_auth.initialize(app, db)
             bootstrap_qq = os.getenv("ACM_BOOTSTRAP_ROOT_QQ_ID", "").strip()
             bootstrap_password = os.getenv("ACM_BOOTSTRAP_ROOT_PASSWORD", "")
             if bootstrap_qq and bootstrap_password:
@@ -226,8 +229,8 @@ def create_app(*, daily_problem_sync=False, member_sync=False, training_sync=Fal
                     error = validate_password(bootstrap_password)
                     if error:
                         raise RuntimeError("ACM_BOOTSTRAP_ROOT_PASSWORD: " + error)
-                    if not bootstrap_qq.isdigit() or not 4 <= len(bootstrap_qq) <= 12:
-                        raise RuntimeError("ACM_BOOTSTRAP_ROOT_QQ_ID must be 4-12 digits.")
+                    if not valid_qq(bootstrap_qq):
+                        raise RuntimeError("ACM_BOOTSTRAP_ROOT_QQ_ID must be 4-12 ASCII digits without a leading zero.")
                     now = int(__import__("time").time())
                     bootstrap_hash = hash_password(bootstrap_password)
                     await bootstrap_root(db, bootstrap_qq, bootstrap_hash, now)
@@ -392,7 +395,7 @@ def create_app(*, daily_problem_sync=False, member_sync=False, training_sync=Fal
             "Content-Security-Policy",
             "default-src 'self'; base-uri 'self'; object-src 'none'; "
             f"frame-ancestors 'none'; connect-src 'self'; img-src 'self' data: blob:{problem_images}; "
-            "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'",
+            "style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; frame-src 'self' https://challenges.cloudflare.com",
         )
         if response.content_type == "application/json":
             response.headers.setdefault("Cache-Control", "no-store")

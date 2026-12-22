@@ -32,6 +32,23 @@ async def isolated_connection(connection):
         await db.close()
 
 
+async def initialize_email_schema(db):
+    """Create mail tables for every database entry point without starting the binding window."""
+    await db.execute("""CREATE TABLE IF NOT EXISTS email_codes(
+        id INTEGER PRIMARY KEY, qq_id TEXT NOT NULL, purpose TEXT NOT NULL,
+        ip TEXT NOT NULL, issued INTEGER NOT NULL, digest TEXT, attempts INTEGER DEFAULT 0,
+        ready INTEGER DEFAULT 0, epoch INTEGER NOT NULL, version INTEGER NOT NULL)""")
+    for field in ("qq_id", "ip", "issued"):
+        await db.execute(f"CREATE INDEX IF NOT EXISTS email_codes_{field} ON email_codes({field},issued)")
+    await db.execute("CREATE TABLE IF NOT EXISTS email_policy(id INTEGER PRIMARY KEY CHECK(id=1), deadline INTEGER NOT NULL)")
+    await db.execute("CREATE TABLE IF NOT EXISTS email_settings(id INTEGER PRIMARY KEY CHECK(id=1), value TEXT NOT NULL)")
+    await db.execute("""CREATE TABLE IF NOT EXISTS email_daily(
+        day INTEGER PRIMARY KEY, attempts INTEGER DEFAULT 0, accepted INTEGER DEFAULT 0,
+        failed INTEGER DEFAULT 0, limited INTEGER DEFAULT 0, rejected INTEGER DEFAULT 0,
+        register_count INTEGER DEFAULT 0, bind_count INTEGER DEFAULT 0, reset_count INTEGER DEFAULT 0)""")
+    await db.execute("CREATE TABLE IF NOT EXISTS email_tokens(hash TEXT PRIMARY KEY, expires INTEGER NOT NULL)")
+
+
 async def connect_db(db_path):
     """打开（或创建）数据库并初始化表结构，返回连接。"""
     db_path.parent.mkdir(parents=True, exist_ok=True)
@@ -51,6 +68,7 @@ async def connect_db(db_path):
         "CREATE TABLE IF NOT EXISTS users (qq_id TEXT PRIMARY KEY, name TEXT NOT NULL, cf_handle TEXT, luogu_id TEXT, nowcoder_id TEXT, atcoder_handle TEXT, status TEXT, school TEXT, last_sync_timestamp INTEGER DEFAULT 0);"
     )
     await migrate_account_lifecycle(db)
+    await initialize_email_schema(db)
     # The retired member-cookie table held only Luogu login secrets.
     await db.execute("DROP TABLE IF EXISTS member_platform_credentials")
     await db.execute(
@@ -66,6 +84,8 @@ async def connect_db(db_path):
     )
     async with db.execute("PRAGMA table_info(web_accounts)") as cursor:
         web_account_cols = {row["name"] for row in await cursor.fetchall()}
+    if "email_epoch" not in web_account_cols:
+        await db.execute("ALTER TABLE web_accounts ADD COLUMN email_epoch INTEGER")
     if "temporary_password_expires_at" not in web_account_cols:
         await db.execute("ALTER TABLE web_accounts ADD COLUMN temporary_password_expires_at INTEGER")
     await db.execute("CREATE INDEX IF NOT EXISTS idx_web_accounts_role_active ON web_accounts(role,is_active)")

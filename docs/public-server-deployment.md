@@ -10,7 +10,7 @@
 | systemd unit | `/etc/systemd/system/acm-forever-webui.service` |
 | 默认监听 | `127.0.0.1:8088` |
 
-代码部署目录会被替换。数据库、上传文件和 `.env` 必须存放在代码目录以外。工作流只更新代码、依赖和服务定义，不负责搬运旧服务器的数据或配置。
+代码部署目录会被替换。数据库、上传文件和 `.env` 必须存放在代码目录以外。工作流更新代码、依赖和服务定义，并在启动服务前单独同步邮件凭据。不会改写原有 .env 或迁移业务数据。
 
 ## 1. 新服务器准备
 
@@ -105,3 +105,11 @@ curl --fail --show-error http://127.0.0.1:8088/health
 替换或健康检查失败会恢复原代码、Python 环境、systemd unit、`acm-logs` 和服务启用状态；原先运行的服务会重新启动并接受健康检查，工作流仍标记失败。失败版本及恢复材料保留在日志注明的 `.acm-forever-feat.backup.*` 和新环境目录中，供排查后清理；若恢复失败，日志明确要求人工恢复。部署成功后删除上一个环境和临时代码备份。数据库、上传文件和 `.env` 不随代码部署或自动回滚，应用启动后已经发生的数据迁移也不会撤销。数据恢复和账号生命周期要求仍按备份文档执行。
 
 常用服务命令与数据库操作见 [命令行操作说明](command-line-operations.md)。
+
+## 邮件验证凭据
+
+在 GitHub Environments 创建 `production-mail`，仅允许 main 分支部署，添加 `RESEND_API_KEY`、`TURNSTILE_SITE_KEY` 和 `TURNSTILE_SECRET_KEY`。仅站点公钥会提供给前端。不要把密钥填入工作流文件、PR 或构建参数。
+
+合并到 main 且测试通过后，启动服务的部署会校验服务器 SSH 指纹，通过 SSH 标准输入将三个值原子写入 `/root/acm-forever-data/.mail.env`（root、0600）。该文件独立于代码、上传包和备份目录，代码回滚不撤销密钥轮换。若凭据缺失或指纹不符，部署会在重启前停止。手动部署也只允许 main，跳过启动时不写入凭据。轮换时更新环境 Secrets 后从 main 重新部署，确认新凭据可用后撤销旧凭据。
+
+首次部署保留 `ACM_PUBLIC_REGISTRATION=false`，由 root 在邮件服务页面开启注册。确认域名与 Turnstile 白名单一致后再开启。

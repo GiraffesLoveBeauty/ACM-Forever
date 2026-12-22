@@ -129,7 +129,7 @@ def web_account_available(account, now=None):
 async def web_account(db, qq_id):
     async with db.execute(
         "SELECT a.qq_id,a.password_hash,a.role,a.must_change_password,a.is_active,"
-        "a.credential_version,a.temporary_password_expires_at,u.account_state,u.account_epoch "
+        "a.credential_version,a.temporary_password_expires_at,a.email_epoch,u.account_state,u.account_epoch "
         "FROM web_accounts a "
         "JOIN users u ON u.qq_id=a.qq_id WHERE a.qq_id=?", (str(qq_id),),
     ) as cursor:
