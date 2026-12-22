@@ -177,6 +177,13 @@ async def connect_db(db_path):
         "description TEXT NOT NULL DEFAULT '', sort_order INTEGER NOT NULL DEFAULT 0)"
     )
     await db.execute(
+        "CREATE TABLE IF NOT EXISTS announcements ("
+        "id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, category TEXT NOT NULL, "
+        "publisher TEXT NOT NULL, summary TEXT NOT NULL, body TEXT NOT NULL, events TEXT NOT NULL, "
+        "created_at INTEGER NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, version INTEGER NOT NULL DEFAULT 1)"
+    )
+    await db.execute("CREATE UNIQUE INDEX IF NOT EXISTS single_announcement_pin ON announcements(pinned) WHERE pinned=1")
+    await db.execute(
         "CREATE TABLE IF NOT EXISTS forum_posts ("
         "id INTEGER PRIMARY KEY AUTOINCREMENT, author_qq_id TEXT NOT NULL REFERENCES users(qq_id), "
         "category_id INTEGER NOT NULL REFERENCES forum_categories(id), title TEXT NOT NULL, body TEXT NOT NULL, "

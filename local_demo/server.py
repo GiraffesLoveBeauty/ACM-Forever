@@ -207,13 +207,18 @@ def create_local_app(labels=None):
         recommendation_path = request.path == '/api/me/recommendations/feedback' and request.method == 'POST'
         ai_path = request.method == 'POST' and bool(re.fullmatch(
             r'/api/admin/problem-processing/(?:atcoder|codeforces)/[A-Za-z0-9_-]+/execute',request.path))
-        if edit_path or ai_path or recommendation_path:
+        announcement_write = (
+            (request.method == "POST" and request.path == "/api/announcements")
+            or (request.method in {"PUT", "PATCH", "DELETE"} and
+                re.fullmatch(r"/api/announcements/[0-9]+", request.path))
+        )
+        if edit_path or ai_path or recommendation_path or announcement_write:
             if request.headers.get('Sec-Fetch-Site') == 'cross-site':
                 return jsonify(message="不允许跨站修改"), 403
             origin = request.headers.get('Origin')
             if origin and origin != request.host_url.rstrip('/'):
                 return jsonify(message="修改来源与本地站点不一致"), 403
-        if request.method not in {"GET", "HEAD", "OPTIONS"} and request.path not in {"/api/auth/login", "/api/auth/logout"} and not (edit_path or ai_path or recommendation_path):
+        if request.method not in {"GET", "HEAD", "OPTIONS"} and request.path not in {"/api/auth/login", "/api/auth/logout"} and not (edit_path or ai_path or recommendation_path or announcement_write):
             return jsonify(message="本地隔离环境：此写入或采集入口未开放"), 403
 
     @app.after_request

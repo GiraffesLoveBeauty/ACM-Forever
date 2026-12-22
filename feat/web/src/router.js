@@ -18,6 +18,7 @@ export const sections = {
   contests: '复盘管理',
   'sync-center': '成员同步中心',
   moderation: '内容审核',
+  announcements: '公告管理',
   settings: '全局设置',
   wiki: 'Wiki 知识手册',
 };
@@ -55,7 +56,7 @@ const router = createRouter({
       path: '/',
       name: 'landing',
       alias: '/index.html',
-      component: () => import('./views/Landing.vue'),
+      component: () => import('./views/Announcements.vue'),
       meta: { public: true, title: '首页', forumEntry: true },
     },
     {

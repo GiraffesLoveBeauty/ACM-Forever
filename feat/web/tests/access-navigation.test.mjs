@@ -338,7 +338,7 @@ test('a failed page import exposes the intended destination and successful navig
 });
 
 test('the first page import can fail without leaving recovery state empty', async () => {
-  const session = await actualGuard('Landing.vue');
+  const session = await actualGuard('Announcements.vue');
   await assert.rejects(router.push('/index.html'), /offline page chunk/);
   assert.equal(session.pageLoadError.value.target, '/index.html');
 });

@@ -5,6 +5,7 @@ import { sections } from '../router.js';
 import { api, showError } from '../lib/api.js';
 const route = useRoute();
 const modules = {
+  announcements: defineAsyncComponent(() => import('../admin/Announcements.vue')),
   accounts: defineAsyncComponent(() => import('../admin/Accounts.vue')),
   members: defineAsyncComponent(() => import('../admin/Members.vue')),
   training: defineAsyncComponent(() => import('../admin/Training.vue')),
@@ -28,6 +29,7 @@ const icons = {
   'cf-practice': '⌘',
   contests: '◈',
   'sync-center': '⇄',
+  announcements: '◈',
   moderation: '☷',
   settings: '⚙',
   wiki: '▧',
@@ -41,6 +43,7 @@ const GROUP_TITLES = {
   'cf-practice': '训练与题目',
   contests: '训练与题目',
   'sync-center': '训练与题目',
+  announcements: '社区与系统',
   moderation: '社区与系统',
   settings: '社区与系统',
   wiki: '社区与系统',
