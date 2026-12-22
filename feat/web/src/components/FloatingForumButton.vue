@@ -39,6 +39,7 @@ function startDrag(event) {
   if (!event.isPrimary || event.button !== 0 || gesture) return;
   suppressPointerClick = false;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+  if (event.pointerType === 'mouse') event.preventDefault();
   const bounds = link.value.getBoundingClientRect();
   gesture = {
     pointerId: event.pointerId,
