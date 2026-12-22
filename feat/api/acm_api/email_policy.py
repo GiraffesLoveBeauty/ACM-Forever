@@ -8,6 +8,7 @@ from datetime import datetime, timedelta, timezone
 import aiohttp
 from quart import current_app
 
+from .web_account_service import valid_qq
 from .account_lifecycle_service import AccountLifecycleError, require_web_actor
 
 DEFAULTS = dict(cooldown=60, qq_day=5, ip_hour=20, ip_day=50, site_day=100)
@@ -41,13 +42,33 @@ async def initialize(app, db, enabled):
             "TURNSTILE_HOSTNAMES", "acm.cjluacmpanle.top").split(",") if h.strip()})
     await db.execute("INSERT OR IGNORE INTO email_settings VALUES(1,?)",
                      (json.dumps(dict(DEFAULTS, registration=enabled)),))
-    if (await settings(db))["registration"] and ready(app.config):
-        await start_window(db)
+    config = await settings(db)
+    if config["registration"] and ready(app.config):
+        try:
+            await start_window(db)
+        except AccountLifecycleError as error:
+            if error.code != "UNBINDABLE_ACCOUNTS":
+                raise
+            app.logger.warning("已关闭公开注册：%s", error)
+            config["registration"] = False
+            await db.execute("UPDATE email_settings SET value=? WHERE id=1", (json.dumps(config),))
     await db.commit()
 
 
 async def start_window(db):
-    await db.execute("INSERT OR IGNORE INTO email_policy VALUES(1,?)", (month_later(time.time()),))
+    if await deadline(db) is not None:
+        return
+    async with db.execute(
+        "SELECT a.qq_id FROM web_accounts a JOIN users u USING(qq_id) "
+        "WHERE a.is_active=1 AND u.account_state='active'"
+    ) as cursor:
+        async for account in cursor:
+            if not valid_qq(account["qq_id"]):
+                raise AccountLifecycleError(
+                    "UNBINDABLE_ACCOUNTS",
+                    "存在无法绑定邮箱的启用账号。请在账号管理中核查非 4–12 位半角数字或以 0 开头的 QQ，"
+                    "为用户核实并开通正确账号，停用旧账号后重试。", 409)
+    await db.execute("INSERT INTO email_policy VALUES(1,?)", (month_later(time.time()),))
 
 
 async def settings(db):

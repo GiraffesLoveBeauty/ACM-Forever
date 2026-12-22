@@ -31,7 +31,9 @@ async def initialize(app, db):
 
 
 async def deadline(db, account):
-    if account and account["email_epoch"] != account["account_epoch"]:
+    # A restored legacy account may predate validation even if a window already exists.
+    # Never infer another mailbox by stripping zeros or normalizing Unicode digits.
+    if account and valid_qq(account["qq_id"]) and account["email_epoch"] != account["account_epoch"]:
         return await policy.deadline(db)
 
 

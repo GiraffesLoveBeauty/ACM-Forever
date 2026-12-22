@@ -1,4 +1,5 @@
 import os
+from collections import defaultdict, deque
 import secrets
 import json
 import tempfile
@@ -7,7 +8,7 @@ from datetime import datetime
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
-from feat.api.acm_api import email_auth, email_policy
+from feat.api.acm_api import backend_api, email_auth, email_policy
 from feat.api.acm_api.auth_service import hash_password
 from feat.api.acm_api.database import connect_db
 from feat.api.app import create_app
@@ -76,6 +77,72 @@ class EmailAuthTests(unittest.IsolatedAsyncioTestCase):
         self.assertFalse((await self.me())["authenticated"])
         await self.post("login", 401, password=self.password)
         await self.post("login", password=new)
+
+    async def test_reset_unlocks_only_the_verified_account(self):
+        await self.legacy()
+        await self.db.execute("UPDATE web_accounts SET email_epoch=1")
+        await self.db.commit()
+        attempts = defaultdict(deque)
+        with patch.object(backend_api, "_LOGIN_ATTEMPTS", attempts):
+            for _ in range(backend_api._LOGIN_MAX_FAILURES):
+                await self.post("login", 401, password="forgotten")
+            await self.post("login", 429, password=self.password)
+            ip = next(key for key in attempts if key.startswith("ip:"))
+            failures = list(attempts[ip])
+            code = await self.send("reset")
+            new = self.password + "new"
+            await self.post("reset-password", 400, password=new, code="invalid")
+            await self.post("login", 429, password=self.password)
+            await self.post("reset-password", password=new, code=code)
+            self.assertEqual(list(attempts[ip]), failures)
+            await self.post("login", password=new)
+
+    async def test_legacy_qq_with_existing_deadline_keeps_login_without_redirecting_mail(self):
+        self.qq = "0123456"
+        await self.legacy()
+        await self.db.execute("UPDATE email_policy SET deadline=1")
+        await self.db.commit()
+        await self.post("login", password=self.password)
+        me = await self.me()
+        self.assertTrue(me["authenticated"])
+        self.assertIsNone(me["email_binding_deadline"])
+        await self.post("send-code", 400, purpose="bind")
+        self.mail.assert_not_awaited()
+
+    async def test_first_window_requires_migration_of_active_legacy_accounts(self):
+        await self.legacy()
+        await self.db.execute("UPDATE web_accounts SET role='root'")
+        await self.db.execute("DELETE FROM email_policy")
+        await self.db.execute("DELETE FROM email_settings")
+        await self.db.commit()
+        root = self.qq
+        self.qq = "0123456"
+        await self.legacy()
+        await email_auth.initialize(self.app, self.db)
+        self.assertFalse((await email_policy.settings(self.db))["registration"])
+        self.assertIsNone(await email_policy.deadline(self.db))
+        login = await self.post("login", qq_id=root, password=self.password)
+        headers = {"X-CSRF-Token": login["csrf_token"]}
+        settings = dict(email_policy.DEFAULTS, registration=True)
+        path = "/api/admin/email"
+        response = await self.client.post(path, headers=headers, json=settings)
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual((await response.get_json())["code"], "UNBINDABLE_ACCOUNTS")
+        self.assertIsNone(await email_policy.deadline(self.db))
+        accounts = "/api/admin/web-accounts"
+        target = accounts + "/" + self.qq
+        disabled = await self.client.patch(target, headers=headers, json={"is_active": False})
+        self.assertEqual(disabled.status_code, 200)
+        self.assertEqual((await self.client.post(path, headers=headers, json=settings)).status_code, 200)
+        self.assertIsNotNone(await email_policy.deadline(self.db))
+        enabled = await self.client.patch(target, headers=headers, json={"is_active": True})
+        self.assertEqual(enabled.status_code, 400)
+        for qq in ("0123457", "１２３４", "1234567890123"):
+            response = await self.client.post(accounts, headers=headers, json={
+                "qq_id": qq, "name": "test", "initial_password": self.password})
+            self.assertEqual(response.status_code, 400)
+        batch = await self.client.post(accounts + "/batch", headers=headers, json={"qq_ids": ["0123457"]})
+        self.assertEqual((await batch.get_json())["skipped"][0]["reason"], "invalid_qq")
 
     async def test_deadline_and_recovery(self):
         await self.legacy()

@@ -447,7 +447,17 @@ ACM_PUBLIC_REGISTRATION=false
 SELECT datetime(deadline, 'unixepoch', '+8 hours') FROM email_policy WHERE id=1;
 ```
 
-- 所有未绑定的 QQ 登录账号共用同一截止时间，包括管理员和后续后台创建的账号。独立的旧版环境变量管理员没有 QQ，不适用此规则。关闭公开注册和重启均不会延期，请保留 Resend 和 Turnstile 配置。
+首次开启注册前，后台会检查所有启用中的 Web 账号。QQ 必须是 4–12 位半角数字且首位非零。发现不符合条件的账号时，管理接口返回 `409 UNBINDABLE_ACCOUNTS`，启动时自动开启也会取消并记录警告，均不会写入截止时间。可用以下只读查询定位需要处理的账号。
+
+```sql
+SELECT a.qq_id, a.role FROM web_accounts a JOIN users u USING(qq_id)
+WHERE a.is_active=1 AND u.account_state='active'
+  AND (length(a.qq_id) NOT BETWEEN 4 AND 12 OR a.qq_id LIKE '0%' OR a.qq_id GLOB '*[^0-9]*');
+```
+
+请先核实本人身份和实际 QQ，再创建或确认正确账号，核对需要保留的资料和权限，确认新账号能登录后停用旧账号。若涉及唯一 root，先验证新 root 可用。重新开户不会自动迁移旧资料。不要直接去掉前导零或将旧账号绑定到推测的邮箱。若已有截止时间的数据库恢复了此类旧账号，它们保留原密码登录能力，不能收码或自助重置，仍需按上述流程处理。后台禁止新建或重新启用这类账号。
+
+- 所有符合格式且未绑定的 QQ 登录账号共用同一截止时间，包括管理员和后续后台创建的账号。独立的旧版环境变量管理员没有 QQ，不适用此规则。关闭公开注册和重启均不会延期，请保留 Resend 和 Turnstile 配置。
 - 用户登录后可从提示栏绑定。到期后旧会话失效，登录返回 HTTP 403 和 `EMAIL_BINDING_REQUIRED`。网页要求使用原密码和验证码补绑。没有 QQ 邮箱或临时密码过期时请联系管理员。仅已绑定的有效普通成员可自助重置密码。
 - 新注册的 QQ 自动绑定对应数字 QQ 邮箱。已有成员资料但没有登录账号时，验证后保留原资料。已注销账号按新一代普通成员重新开户。已有登录账号不能重复注册。
 - `POST /api/auth/send-code` 使用 `qq_id` 和 `purpose`（`register`、`bind` 或 `reset`）。验证码 5 分钟内有效，同一用途重发后旧码失效，最多试错 5 次。每次发码还须携带 `turnstile_token`，对应 action 为 `email_register`、`email_bind` 或 `email_reset`。默认每 QQ 间隔 60 秒、滚动 24 小时最多 5 次，每 IP 每小时 20 次、滚动 24 小时 50 次，全站北京时间每日 100 次。发信失败也占用额度。反代部署请正确配置可信代理，避免所有客户端共用同一 IP 限额。

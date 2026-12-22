@@ -21,7 +21,7 @@ from quart import Blueprint, Response, current_app, jsonify, request, session
 
 import logging
 
-from .web_account_service import prepare_password, insert_web_account, creation_state, AccountCreationError
+from .web_account_service import prepare_password, insert_web_account, creation_state, AccountCreationError, valid_qq
 from .event_log import remember_identity
 from .auth_service import (
     generate_temporary_password,
@@ -463,6 +463,7 @@ async def public_account():
     db = await get_db()
     try:
         await email_auth.finish(db, data, purpose)
+        _clear_login_failures((f"account:{data['qq_id']}",))
         return jsonify(success=True), 201 if purpose == "register" else 200
     except AccountCreationError as exc:
         return jsonify(success=False, code=exc.code, message=str(exc)), exc.status
@@ -683,15 +684,15 @@ async def api_web_accounts():
         data = await request.get_json(silent=True) or {}
         if not isinstance(data, dict):
             return jsonify({"success": False, "message": "请求数据格式错误。"}), 400
-        qq_id = _field(data, "qq_id", 12)
+        qq_id = _field(data, "qq_id", 13)
         initial_password = str(data.get("initial_password", ""))
         name = _field(data, "name", 100)
         status = _field(data, "status", 64) or None
         school = _field(data, "school", 128) or None
         role = str(data.get("role", "member")).strip().lower()
         actor = await _session_identity()
-        if not _valid_qq(qq_id):
-            return jsonify({"success": False, "message": "QQ号必须为4-12位数字。"}), 400
+        if not valid_qq(qq_id):
+            return jsonify({"success": False, "message": "QQ号必须为首位非零的 4–12 位半角数字。"}), 400
         if role not in {"member", "admin", "root"}:
             return jsonify({"success": False, "message": "角色必须为 member、admin 或 root。"}), 400
         if role != "member" and (not actor or actor["role"] != "root"):
@@ -823,7 +824,7 @@ async def api_batch_create_web_accounts():
     seen = set()
     for value in qq_ids:
         qq_id = value.strip() if isinstance(value, str) else ""
-        if not _valid_qq(qq_id):
+        if not valid_qq(qq_id):
             skipped.append({"qq_id": qq_id[:12], "reason": "invalid_qq"})
         elif qq_id in seen:
             skipped.append({"qq_id": qq_id, "reason": "duplicate_in_request"})
@@ -950,6 +951,8 @@ async def api_update_web_account(qq_id):
         if role != "member" and (not actor or actor["role"] != "root"):
             await db.rollback()
             return jsonify({"success": False, "message": "只有 Web root 可以授予管理员角色。"}), 403
+        if active and not target["is_active"] and not valid_qq(qq_id):
+            raise AccountLifecycleError("INVALID_QQ", "该账号无法绑定 QQ 邮箱，请核实 QQ 号后重新开户。", 400)
         await protect_last_root(db, qq_id, role=role, is_active=active)
         now = int(time.time())
         await db.execute(
