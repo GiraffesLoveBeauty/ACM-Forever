@@ -47,6 +47,7 @@ test('graph editor supports graph changes, data import, layouts, export and play
   await page.goto('/index.html');
   const canvas = page.locator('.algo-graph');
   await expect.poll(() => canvas.evaluate((svg) => getComputedStyle(svg).overflow)).toBe('hidden');
+  await canvas.scrollIntoViewIfNeeded();
   const canvasBounds = await canvas.boundingBox();
   const startNode = page.getByRole('button', { name: /节点 S/ });
   const startBounds = await startNode.boundingBox();
@@ -143,4 +144,28 @@ test('graph editor supports graph changes, data import, layouts, export and play
     circles.map((circle) => ({ x: Number(circle.getAttribute('cx')), y: Number(circle.getAttribute('cy')) })),
   );
   expect(pointCenters.every((point) => point.x > 55 && point.x < 777 && point.y > 55 && point.y < 365)).toBe(true);
+});
+
+test('undo stays on its canvas and manual edges have independent IDs after import', async ({ page }) => {
+  await page.goto('/index.html');
+  const button = (name) => page.getByRole('button', { name, exact: true });
+  await page.getByText('图数据导入与导出').click();
+  await page.getByLabel('图数据文本').fill('A B 3');
+  await button('导入图').click();
+  await button('添加边').click();
+  await page.getByRole('button', { name: /节点 B/ }).click();
+  await page.getByRole('button', { name: /节点 A/ }).click();
+  await expect(page.locator('.algo-edge-path')).toHaveCount(2);
+  await button('删除边').click();
+  await expect(page.locator('.algo-edge-path')).toHaveCount(1);
+  await expect(page.getByLabel('图数据文本')).toHaveValue(/A B 3/);
+  await button('＋ 新建画布').click();
+  await button('＋ 节点').click();
+  await page.getByRole('tab', { name: '图例 1' }).click();
+  await button('撤销').click();
+  await expect(page.locator('.algo-edge-path')).toHaveCount(2);
+  await page.getByRole('tab', { name: '图例 2' }).click();
+  await button('撤销').click();
+  await expect(page.locator('.algo-node')).toHaveCount(1);
+  await expect(page.locator('.algo-edge-path')).toHaveCount(0);
 });

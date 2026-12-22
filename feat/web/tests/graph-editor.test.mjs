@@ -119,3 +119,14 @@ test('Dijkstra rejects graphs with negative edge weights', () => {
   const graph = parseGraphInput('edge_list', 'A B -1', { directed: true, allowMultiEdges: true });
   assert.throws(() => traceDijkstra('A', 'B', graph.nodes, graph.edges, graph.directed), RangeError);
 });
+
+test('undirected adjacency round trips preserve parallel edges, loops and isolated nodes', () => {
+  const options = { directed: false, allowMultiEdges: true };
+  const graph = parseGraphInput('edge_list', 'node C\nA B 3\nA B 5\nA B 5\nB B 0', options);
+  let result = graph;
+  for (let i = 0; i < 2; i++) {
+    result = parseGraphInput('adj_list', serializeGraphInput('adj_list', result), options);
+    assert.deepEqual(result.edges, graph.edges);
+    assert.deepEqual(result.nodes.map((node) => node.id).sort(), ['A', 'B', 'C']);
+  }
+});

@@ -217,7 +217,7 @@ export function serializeGraphInput(format, graph) {
     const adjacency = new Map(nodes.map((node) => [node.id, []]));
     for (const edge of edges) {
       adjacency.get(edge.from)?.push(`${edge.to}(${edge.weight})`);
-      if (!graph.directed && edge.from !== edge.to) adjacency.get(edge.to)?.push(`${edge.from}(${edge.weight})`);
+      // Each entry imports as one edge, including parallel undirected edges.
     }
     return [...adjacency].map(([id, neighbors]) => `${id}: ${neighbors.join(', ')}`).join('\n');
   }

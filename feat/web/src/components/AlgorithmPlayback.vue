@@ -17,7 +17,7 @@ import {
 } from '../lib/graph-editor.js';
 
 const graphCases = ref([
-  { id: 'case-1', name: '图例 1', graph: cloneGraph(DEFAULT_PLAYBACK_GRAPH) },
+  { id: 'case-1', name: '图例 1', history: [], graph: cloneGraph(DEFAULT_PLAYBACK_GRAPH) },
 ]);
 const activeCaseId = ref('case-1');
 const activeCase = computed(() => graphCases.value.find((item) => item.id === activeCaseId.value));
@@ -44,7 +44,7 @@ const zoomLevel = ref(1);
 const panOffset = ref({ x: 0, y: 0 });
 const oneIndexed = ref(true);
 const svgRef = ref();
-const undoHistory = ref([]);
+const undoHistory = computed(() => activeCase.value.history);
 const undoLimit = 30;
 let nextEdgeId = 1;
 let dragSession = null;
@@ -114,7 +114,9 @@ function constrainPan(offset, zoom = zoomLevel.value) {
 }
 
 function saveUndo() {
-  undoHistory.value = [...undoHistory.value.slice(-(undoLimit - 1)), cloneGraph(graph.value)];
+  const history = undoHistory.value;
+  if (history.length >= undoLimit) history.shift();
+  history.push(cloneGraph(graph.value));
 }
 
 function updateGraph(mutator, options = {}) {
@@ -157,13 +159,13 @@ function addCase() {
     directed: false,
     allowMultiEdges: graph.value.allowMultiEdges,
   };
-  graphCases.value.push({ id, name: `图例 ${index}`, graph: seed });
+  graphCases.value.push({ id, name: `图例 ${index}`, history: [], graph: seed });
   activeCaseId.value = id;
   start.value = 'A';
   target.value = 'A';
   selectedNodeId.value = 'A';
   selectedEdgeId.value = null;
-  undoHistory.value = [];
+  connectStartId.value = null;
   editorText.value = serializeGraphInput(graphFormat.value, seed);
   resetPlayback();
 }
@@ -176,9 +178,11 @@ function closeCase(id) {
 }
 
 function undoGraph() {
-  const previous = undoHistory.value.at(-1);
+  const previous = undoHistory.value.pop();
   if (!previous) return;
-  undoHistory.value = undoHistory.value.slice(0, -1);
+  selectedNodeId.value = null;
+  selectedEdgeId.value = null;
+  connectStartId.value = null;
   activeCase.value.graph = previous;
   ensureEndpoints();
   saveEditorText();
@@ -233,7 +237,7 @@ function connectNodes(from, to) {
     return;
   }
   saveUndo();
-  const id = `edge-${nextEdgeId++}`;
+  const id = `manual-edge-${nextEdgeId++}`;
   updateGraph((next) => {
     next.edges.push({ id, from, to, weight: 1 });
   });
