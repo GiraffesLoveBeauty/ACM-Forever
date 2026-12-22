@@ -47,7 +47,7 @@ from .account_lifecycle_service import (
 )
 from .account_registration_service import register_again
 from . import binding_service
-from . import rating_service, member_profile_service
+from . import rating_service, member_profile_service, email_auth, email_policy
 from .binding_service import clear_platform_records as _clear_platform_records
 
 LOG = logging.getLogger("acm_api")
@@ -277,18 +277,21 @@ async def _session_identity():
         db = await get_db()
         try:
             account = await web_account(db, qq_id)
+            due = await email_auth.deadline(db, account)
         finally:
             await db.close()
     except Exception:
         LOG.exception("验证 Web 会话时读取账号失败。")
         return None
     if (not web_account_available(account)
+            or (due and time.time() >= due)
             or account["credential_version"] != session.get("webui_credential_version")
             or account["account_epoch"] != session.get("webui_account_epoch", 1)):
         session.clear()
         return None
     return remember_identity({
         "qq_id": qq_id,
+        "email_binding_deadline": due,
         "role": account["role"],
         "must_change_password": bool(account["must_change_password"]),
         "credential_version": int(account["credential_version"]),
@@ -385,6 +388,88 @@ def _admin_snapshot():
     }
 
 
+@api.get("/auth/email-options")
+async def email_options():
+    config = current_app.config
+    db = await get_db()
+    try:
+        options = await email_policy.settings(db)
+        ready = email_policy.ready(config)
+        return jsonify(registration=ready and options["registration"], mail=ready,
+                       site_key=config["TURNSTILE_SITE_KEY"] if ready else "")
+    finally:
+        await db.close()
+
+
+@api.route("/admin/email", methods=["GET", "POST"])
+@admin_required
+async def admin_email():
+    db = await get_db()
+    try:
+        if request.method == "POST":
+            await email_policy.update(db, request.web_identity, await request.get_json(silent=True))
+        return jsonify(await email_policy.dashboard(db, request.web_identity))
+    finally:
+        await db.close()
+
+
+@api.post("/auth/send-code")
+async def send_email_code():
+    data = await request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(success=False, message="请求数据格式错误。"), 400
+    qq = data.get("qq_id")
+    if data.get("purpose") == "bind" and not qq:
+        identity, error = await _login_required_response()
+        if error:
+            return error
+        if not _csrf_valid():
+            return jsonify(success=False, message="CSRF 校验失败。"), 403
+        qq = identity["qq_id"]
+    db = await get_db()
+    try:
+        cooldown = await email_auth.send_code(db, qq, data.get("purpose"), _client_key(), data.get("turnstile_token"))
+        return jsonify(success=True, cooldown=cooldown)
+    finally:
+        await db.close()
+
+
+@api.post("/auth/bind-email")
+@member_required
+async def bind_email():
+    data = await request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(success=False, message="请求数据格式错误。"), 400
+    db = await get_db()
+    try:
+        await db.execute("BEGIN IMMEDIATE")
+        await require_web_actor(db, request.web_identity)
+        qq = request.web_identity["qq_id"]
+        await email_auth.verify(db, qq, "bind", data.get("code"))
+        await email_auth.mark_bound(db, qq)
+        await db.commit()
+        return jsonify(success=True)
+    finally:
+        await db.close()
+
+
+@api.post("/auth/register")
+@api.post("/auth/reset-password")
+async def public_account():
+    data = await request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify(success=False, message="请求数据格式错误。"), 400
+    purpose = "register" if request.path.endswith("/register") else "reset"
+    db = await get_db()
+    try:
+        await email_auth.finish(db, data, purpose)
+        return jsonify(success=True), 201 if purpose == "register" else 200
+    except AccountCreationError as exc:
+        return jsonify(success=False, code=exc.code, message=str(exc)), exc.status
+    finally:
+        await db.close()
+
+
 @api.route("/auth/login", methods=["POST"])
 async def api_auth_login():
     now = time.monotonic()
@@ -426,6 +511,17 @@ async def api_auth_login():
                     await db.rollback()
                     account = None
                 else:
+                    due = await email_auth.deadline(db, current)
+                    if data.get("email_code") and current["email_epoch"] != current["account_epoch"]:
+                        await email_auth.verify(db, qq_id, "bind", data["email_code"])
+                        await email_auth.mark_bound(db, qq_id)
+                        # Old cookies must stay invalid after overdue recovery.
+                        await db.execute("UPDATE web_accounts SET credential_version=credential_version+1 WHERE qq_id=?", (qq_id,))
+                        current = await web_account(db, qq_id)
+                    elif due and time.time() >= due:
+                        await db.rollback()
+                        return jsonify({"success": False, "code": "EMAIL_BINDING_REQUIRED",
+                                        "message": "邮箱绑定期限已过，请验证 QQ 邮箱后登录。"}), 403
                     async with db.execute("SELECT name FROM users WHERE qq_id=?", (qq_id,)) as cursor:
                         member = await cursor.fetchone()
                         login_name = member["name"] if member else ""
@@ -492,7 +588,7 @@ async def api_auth_me():
             avatar_url = user["avatar_url"] if user else None
         finally:
             await db.close()
-    return jsonify({"authenticated": True, "csrf_token": session.get("webui_csrf"), "root": identity["role"] == "root", "role": identity["role"], "qq_id": identity["qq_id"], "must_change_password": identity["must_change_password"], "avatar_url": avatar_url, "account_epoch": identity.get("account_epoch"), "account_closure_enabled": current_app.config.get("ACCOUNT_CLOSURE_ENABLED", False), "training_tasks_enabled": current_app.config.get("TRAINING_TASKS_ENABLED", False)})
+    return jsonify({"email_binding_deadline": identity.get("email_binding_deadline"), "authenticated": True, "csrf_token": session.get("webui_csrf"), "root": identity["role"] == "root", "role": identity["role"], "qq_id": identity["qq_id"], "must_change_password": identity["must_change_password"], "avatar_url": avatar_url, "account_epoch": identity.get("account_epoch"), "account_closure_enabled": current_app.config.get("ACCOUNT_CLOSURE_ENABLED", False), "training_tasks_enabled": current_app.config.get("TRAINING_TASKS_ENABLED", False)})
 
 
 @api.route("/auth/change-password", methods=["POST"])

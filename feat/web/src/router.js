@@ -19,6 +19,7 @@ export const sections = {
   'sync-center': '成员同步中心',
   moderation: '内容审核',
   announcements: '公告管理',
+  email: '邮件服务',
   settings: '全局设置',
   wiki: 'Wiki 知识手册',
 };

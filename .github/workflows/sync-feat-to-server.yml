@@ -65,7 +65,7 @@ jobs:
           elif ! git cat-file -e "$BEFORE_SHA^{commit}" 2>/dev/null; then
             git fetch --no-tags --depth=1 origin "$BEFORE_SHA"
           fi
-          changed="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- feat .github/workflows/sync-feat-to-server.yml)"
+          changed="$(git diff --name-only "$BEFORE_SHA" "$GITHUB_SHA" -- feat tools/ci/configure_mail.py .github/workflows/sync-feat-to-server.yml)"
           if [ -n "$changed" ]; then
             echo 'deploy=true' >> "$GITHUB_OUTPUT"
           else
@@ -83,7 +83,8 @@ jobs:
   sync:
     name: Sync feat directory
     needs: [scope, api-tests, browser-tests]
-    if: needs.scope.outputs.deploy == 'true'
+    if: needs.scope.outputs.deploy == 'true' && github.ref == 'refs/heads/main'
+    environment: production-mail
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -130,7 +131,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 feat/api/tools/package_recommendation_resources.py
-          tar --exclude='node_modules' --exclude='.pnpm-store' --exclude='__pycache__' --exclude='./data' -czf "${ARCHIVE_NAME}" -C feat .
+          tar --exclude='.env' --exclude='.env.*' --exclude='node_modules' --exclude='.pnpm-store' --exclude='__pycache__' --exclude='./data' -czf "${ARCHIVE_NAME}" -C feat .
           test -s "${ARCHIVE_NAME}"
           tar -tzf "${ARCHIVE_NAME}" >/dev/null
 
@@ -147,6 +148,16 @@ jobs:
           overwrite: true
           timeout: 60s
           command_timeout: 5m
+
+      - name: Configure email credentials over pinned SSH
+        if: env.ACM_DEPLOY_START_SERVICE == 'true'
+        env:
+          SERVER_SSH_KEY: ${{ secrets.ACM_FOREVER_SERVER_SSH_KEY }}
+          SERVER_FINGERPRINT: ${{ secrets.ACM_FOREVER_SERVER_FINGERPRINT }}
+          TURNSTILE_SITE_KEY: ${{ secrets.TURNSTILE_SITE_KEY }}
+          TURNSTILE_SECRET_KEY: ${{ secrets.TURNSTILE_SECRET_KEY }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
+        run: python3 -I tools/ci/configure_mail.py
 
       - name: Install feat directory
         uses: appleboy/ssh-action@v1.2.2

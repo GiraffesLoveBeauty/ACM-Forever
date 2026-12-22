@@ -1,6 +1,7 @@
 <script setup>
 import { ref, provide, watch, nextTick, onMounted, onBeforeUnmount } from 'vue';
 import { useRoute } from 'vue-router';
+import EmailReminder from './components/EmailReminder.vue';
 import Header from './components/Header.vue';
 import GitHubSidebar from './components/GitHubSidebar.vue';
 import FloatingForumButton from './components/FloatingForumButton.vue';
@@ -51,6 +52,10 @@ function reloadPage() {
       <RouterLink class="btn" to="/index.html">返回社区</RouterLink>
     </section>
   </section>
+  <EmailReminder
+    v-if="auth.email_binding_deadline && !auth.must_change_password"
+    :key="auth.qq_id"
+  />
   <RouterView v-slot="{ Component }">
     <component
       :is="Component"

@@ -66,6 +66,8 @@ async def connect_db(db_path):
     )
     async with db.execute("PRAGMA table_info(web_accounts)") as cursor:
         web_account_cols = {row["name"] for row in await cursor.fetchall()}
+    if "email_epoch" not in web_account_cols:
+        await db.execute("ALTER TABLE web_accounts ADD COLUMN email_epoch INTEGER")
     if "temporary_password_expires_at" not in web_account_cols:
         await db.execute("ALTER TABLE web_accounts ADD COLUMN temporary_password_expires_at INTEGER")
     await db.execute("CREATE INDEX IF NOT EXISTS idx_web_accounts_role_active ON web_accounts(role,is_active)")

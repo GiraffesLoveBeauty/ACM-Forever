@@ -169,6 +169,12 @@ CF 的全平台题库接口可能只返回 Div.1 / Div.2 共用题的一份入�
 | `ACM_MARKDOWN_UPLOAD_DIR` | Wiki/论坛持久化图片目录，默认数据库同级 `uploads/markdown`；必须在代码同步目录外 |
 | `ACM_PUBLIC_BASE_URL` | Markdown 导出图片的公开站点根地址，例如 `https://实际域名`，不带路径 |
 | `ACM_WEBUI_SECRET_KEY` | Web 会话签名密钥，必须设置为随机长值 |
+| `ACM_PUBLIC_REGISTRATION` | 默认 false，仅用于首次初始化邮件设置。之后由管理后台控制 |
+| `TURNSTILE_SITE_KEY` | Cloudflare Turnstile 站点公钥 |
+| `TURNSTILE_SECRET_KEY` | Turnstile 服务端密钥，禁止写入前端 |
+| `TURNSTILE_HOSTNAMES` | 允许验证的完整主机名，以英文逗号分隔，默认 acm.cjluacmpanle.top |
+| `RESEND_API_KEY` | Resend 发信密钥，仅配置在服务端 |
+| `RESEND_FROM` | 可覆盖默认发件人 `ACM Forever <noreply@mail.cjluacmpanle.top>` |
 | `ACM_WEBUI_COOKIE_SECURE` | HTTPS 反向代理时设为 `true`；直接通过受限内网 HTTP 访问时设为 `false` |
 | `ACM_BOT_API_TOKEN` | `/internal/v1/*` 的服务间 Bearer Token；未设置时内部接口返回 503 |
 | `ACM_BOOTSTRAP_ROOT_QQ_ID` / `ACM_BOOTSTRAP_ROOT_PASSWORD` | 空数据库首次启动时创建 root 账号；创建后移除 |
@@ -421,3 +427,30 @@ Excel 开户仅要求合法且可创建的 QQ，OJ 可空；格式/类型错误�
 `GET /api/admin/members` 新增真实姓名与学校/身份组合筛选，`/api/admin/members/options` 返回全量候选及非认证草稿作用域，`GET/PATCH /api/admin/members/<qq_id>` 提供轻量快照与严格白名单局部更新。沿用 users 和绑定版本，不新增表或迁移；旧详情与原 PUT 接口继续兼容，账号生命周期和校 OJ 维护不改动。
 
 新 PATCH 在最终事务内复核操作者、目标代际和 `profile_revision`，复用绑定格式/唯一性/版本/确认/清理及审计。同步调度失败通过成功响应的 warnings 告知，数据库已提交后不误报为资料未保存。`tests/test_member_profiles.py` 覆盖筛选、权限、并发、隐藏字段及绑定流程。具体协议见 [api.md（API 指南）](../../docs/api.md) 与 [issue-85-member-profile.md（实施验收）](../../docs/issue-85-member-profile.md)。
+
+## Resend 注册与存量账号绑定
+
+先在 [Resend 控制台](https://resend.com/domains) 验证发信域名，按控制台提供的值配置 DNS，创建只允许发信的 API Key。在 [Cloudflare Turnstile](https://dash.cloudflare.com/?to=/:account/turnstile) 添加 Managed 组件，主机名填 `acm.cjluacmpanle.top`。其他访问域名需同时加入 Cloudflare 和后端白名单。GitHub 部署将下列三个密钥从仅允许 main 的 production-mail 环境写入服务器独立的 `/root/acm-forever-data/.mail.env`（0600）。其余设置由 `/root/acm-forever-data/.env` 提供，默认关闭注册。手工部署可把以下配置加入后端进程环境。示例中的占位值必须替换。不要将密钥写入前端或提交到 Git。
+
+```dotenv
+RESEND_FROM="ACM Forever <noreply@mail.cjluacmpanle.top>"
+RESEND_API_KEY=replace-with-your-resend-key
+TURNSTILE_SITE_KEY=replace-with-site-key
+TURNSTILE_SECRET_KEY=replace-with-secret-key
+TURNSTILE_HOSTNAMES=acm.cjluacmpanle.top
+ACM_PUBLIC_REGISTRATION=false
+```
+
+建议先在独立测试库验证 QQ 邮箱能正常收到验证码，再启用生产注册。部署新版 Web 构建并重启 API。在「管理后台 → 社区与系统 → 邮件服务」检查配置并由 root 开启注册。未配置 Turnstile 时发码会被拒绝。反代的 CSP 也需允许 `https://challenges.cloudflare.com` 加载脚本和 iframe。首次启用时，服务将北京时间一个自然月后的同一时刻写入数据库，遇到短月取月末。可用以下只读查询核对北京时间。
+
+```sql
+SELECT datetime(deadline, 'unixepoch', '+8 hours') FROM email_policy WHERE id=1;
+```
+
+- 所有未绑定的 QQ 登录账号共用同一截止时间，包括管理员和后续后台创建的账号。独立的旧版环境变量管理员没有 QQ，不适用此规则。关闭公开注册和重启均不会延期，请保留 Resend 和 Turnstile 配置。
+- 用户登录后可从提示栏绑定。到期后旧会话失效，登录返回 HTTP 403 和 `EMAIL_BINDING_REQUIRED`。网页要求使用原密码和验证码补绑。没有 QQ 邮箱或临时密码过期时请联系管理员。仅已绑定的有效普通成员可自助重置密码。
+- 新注册的 QQ 自动绑定对应数字 QQ 邮箱。已有成员资料但没有登录账号时，验证后保留原资料。已注销账号按新一代普通成员重新开户。已有登录账号不能重复注册。
+- `POST /api/auth/send-code` 使用 `qq_id` 和 `purpose`（`register`、`bind` 或 `reset`）。验证码 5 分钟内有效，同一用途重发后旧码失效，最多试错 5 次。每次发码还须携带 `turnstile_token`，对应 action 为 `email_register`、`email_bind` 或 `email_reset`。默认每 QQ 间隔 60 秒、滚动 24 小时最多 5 次，每 IP 每小时 20 次、滚动 24 小时 50 次，全站北京时间每日 100 次。发信失败也占用额度。反代部署请正确配置可信代理，避免所有客户端共用同一 IP 限额。
+- `POST /api/auth/register` 使用 `qq_id`、`name`、`password`、`code`。`POST /api/auth/reset-password` 使用 `qq_id`、`password`、`code`。已登录用户携带 CSRF 令牌向 `POST /api/auth/bind-email` 提交 `code`。到期补绑在原登录参数中增加 `email_code`。验证码字段均传字符串，保留前导零。
+
+- 管理员可通过 `GET /api/admin/email` 查看近七天按北京时间统计的请求数、Resend 接受数、失败数、限流和验证拒绝数。额度按本应用发信请求计算，未同步 Resend 账号的其他用量或投递回执。用量达到 80% 后页面显示提醒。root 可通过携带 CSRF 的 `POST /api/admin/email` 提交完整 settings 对象，保存后即时生效。环境变量不会覆盖已保存的开关。
