@@ -149,16 +149,17 @@ const shortDate = new Intl.DateTimeFormat('zh-CN', {
       </template>
     </dialog>
   </div>
-  <Landing :class="{ 'has-bulletins': loading || error || items.length }" />
+  <Landing class="home-playback" />
 </template>
 <style scoped>
-.has-bulletins :deep(.landing-journey) {
-  display: none;
+.bulletins,
+.home-playback {
+  width: min(1460px, 94%);
+  margin-inline: auto;
 }
 
 .bulletins {
-  width: min(1120px, 94%);
-  margin: 28px auto 60px;
+  margin-block: 28px 32px;
   color: var(--gh-fg);
   font-size: 14px;
   line-height: 1.6;
@@ -258,6 +259,7 @@ dialog {
   font-size: 13px;
 }
 .filters {
+  margin: 0;
   padding: 0 20px 18px;
   gap: 4px;
   flex-wrap: wrap;

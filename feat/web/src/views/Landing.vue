@@ -10,7 +10,6 @@ import AlgorithmPlayback from '../components/AlgorithmPlayback.vue';
 
 <style scoped>
 .landing {
-  min-height: calc(100svh - 62px);
-  padding: clamp(12px, 2vw, 24px);
+  padding-bottom: 24px;
 }
 </style>

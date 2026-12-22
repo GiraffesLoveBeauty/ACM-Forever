@@ -169,3 +169,24 @@ test('undo stays on its canvas and manual edges have independent IDs after impor
   await expect(page.locator('.algo-node')).toHaveCount(1);
   await expect(page.locator('.algo-edge-path')).toHaveCount(0);
 });
+
+test('ink theme keeps homepage panels aligned and playback controls compact', async ({ page, isMobile }) => {
+  if (!isMobile) await page.setViewportSize({ width: 1820, height: 1066 });
+  await page.addInitScript(() => localStorage.setItem('acm-theme', 'ink'));
+  await page.goto('/index.html');
+  const checkbox = page.locator('.algo-graph-check input');
+  await expect(checkbox).toBeVisible();
+  const box = await checkbox.boundingBox();
+  expect(box.width).toBeLessThanOrEqual(20);
+  expect(box.height).toBe(box.width);
+  const banner = await page.locator('.summit').boundingBox();
+  const board = await page.locator('.algo-board').boundingBox();
+  expect(board.x).toBeCloseTo(banner.x, 0);
+  expect(board.width).toBeCloseTo(banner.width, 0);
+  for (const selector of ['.algo-toolbar', '.algo-code-panel']) {
+    const rgb = await page.locator(selector).evaluate((el) =>
+      getComputedStyle(el).backgroundColor.match(/\d+/g).map(Number),
+    );
+    expect(Math.max(...rgb)).toBeLessThan(80);
+  }
+});
