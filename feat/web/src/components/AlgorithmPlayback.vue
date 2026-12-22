@@ -883,8 +883,6 @@ onBeforeUnmount(stopPlayback);
 
 <style scoped>
 .algo-playback {
-  width: min(100%, 1460px);
-  margin: 0 auto;
   color: var(--gh-fg, #1f2328);
   font-family: var(--gh-font, system-ui, sans-serif);
 }
@@ -959,7 +957,7 @@ onBeforeUnmount(stopPlayback);
 .algo-toolbar {
   flex-wrap: wrap;
   border-bottom: 1px solid var(--gh-border, #d1d9e0);
-  background: var(--gh-canvas-subtle, #f6f8fa);
+  background: var(--gh-canvas, #f6f8fa);
 }
 
 .graph-case-strip {
@@ -1039,8 +1037,19 @@ onBeforeUnmount(stopPlayback);
   font-size: 0.73rem;
 }
 
-.algo-graph-check input,
-.graph-io-check input {
+.algo-playback input:is([type='checkbox'], [type='range']) {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.algo-playback input[type='checkbox'] {
+  cursor: pointer;
+  flex: none;
+  min-width: 0;
+  margin: 0;
   width: 15px;
   height: 15px;
   accent-color: var(--gh-link, #0969da);
@@ -1248,12 +1257,12 @@ onBeforeUnmount(stopPlayback);
   padding: 9px 10px;
   border: 1px solid var(--gh-border, #d1d9e0);
   border-radius: 6px;
-  background: var(--gh-canvas-subtle, #f6f8fa);
+  background: var(--gh-canvas, #f6f8fa);
 }
 
 .graph-inspector { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 0.72rem; }
 .graph-inspector label { display: flex; align-items: center; gap: 6px; color: var(--gh-fg-muted, #656d76); }
-.graph-inspector input { width: min(200px, 35vw); min-height: 30px; padding: 4px 7px; border: 1px solid var(--gh-border, #d1d9e0); border-radius: 5px; background: var(--gh-panel, #fff); color: var(--gh-fg, #1f2328); }
+.graph-inspector input { min-width: 0; width: min(200px, 35vw); min-height: 30px; padding: 4px 7px; border: 1px solid var(--gh-border, #d1d9e0); border-radius: 5px; background: var(--gh-panel, #fff); color: var(--gh-fg, #1f2328); }
 .graph-inspector .graph-danger-button { margin-left: auto; color: var(--gh-danger-fg, #d1242f); }
 .graph-analysis-result { color: var(--gh-fg-muted, #656d76); font-size: 0.75rem; }
 .graph-io-panel summary { color: var(--gh-fg, #1f2328); font-size: 0.76rem; font-weight: 600; cursor: pointer; }
@@ -1294,7 +1303,7 @@ onBeforeUnmount(stopPlayback);
 
 .algo-code-panel {
   border-left: 1px solid var(--gh-border, #d1d9e0);
-  background: var(--gh-canvas-subtle, #f6f8fa);
+  background: var(--gh-canvas, #f6f8fa);
 }
 
 .algo-code {
@@ -1379,7 +1388,7 @@ onBeforeUnmount(stopPlayback);
   place-items: center;
   border: 1px solid var(--gh-border, #d1d9e0);
   border-radius: 50%;
-  background: var(--gh-canvas-subtle, #f6f8fa);
+  background: var(--gh-canvas, #f6f8fa);
   color: var(--gh-fg, #1f2328);
   font-weight: 700;
 }
@@ -1401,7 +1410,7 @@ onBeforeUnmount(stopPlayback);
   padding: 7px 3px;
   border: 1px solid var(--gh-border, #d1d9e0);
   border-radius: 5px;
-  background: var(--gh-canvas-subtle, #f6f8fa);
+  background: var(--gh-canvas, #f6f8fa);
 }
 
 .algo-distance-cell strong { font-size: 0.71rem; }
@@ -1426,7 +1435,7 @@ onBeforeUnmount(stopPlayback);
 .algo-step-summary {
   min-height: 45px;
   border-top: 1px solid var(--gh-border, #d1d9e0);
-  background: var(--gh-canvas-subtle, #f6f8fa);
+  background: var(--gh-canvas, #f6f8fa);
 }
 
 .algo-step-count,
@@ -1479,7 +1488,7 @@ onBeforeUnmount(stopPlayback);
 .algo-timeline input {
   flex: 1;
   min-width: 80px;
-  height: 5px;
+  height: 18px;
   margin: 0;
   accent-color: var(--gh-link, #0969da);
   cursor: pointer;
@@ -1494,7 +1503,7 @@ onBeforeUnmount(stopPlayback);
 @media (max-width: 650px) {
   .algo-heading { align-items: flex-start; flex-direction: column; gap: 12px; }
   .algo-toolbar { gap: 9px; padding: 10px; }
-  .algo-toolbar label { flex: 1 1 125px; justify-content: space-between; }
+  .algo-toolbar label:not(.algo-graph-check) { flex: 1 1 125px; justify-content: space-between; }
   .algo-toolbar select { max-width: 165px; }
   .graph-case-strip { align-items: flex-start; }
   .graph-case-tabs { max-width: calc(100vw - 170px); overflow-x: auto; }
