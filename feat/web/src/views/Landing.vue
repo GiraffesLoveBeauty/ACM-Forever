@@ -1,34 +1,39 @@
+<script setup>
+import Announcements from './Announcements.vue';
+</script>
 <template>
   <main class="landing" aria-label="首页">
-    <figure class="landing-journey" aria-label="思考、灵感、解决">
-      <ol class="landing-stages" aria-hidden="true">
-        <li class="landing-stage stage-think">
-          <span class="stage-tile">
-            <span class="stage-mark">
-              <span class="thought-cloud" />
-              <span class="thought-dots" />
+    <Announcements>
+      <figure class="landing-journey" aria-label="思考、灵感、解决">
+        <ol class="landing-stages" aria-hidden="true">
+          <li class="landing-stage stage-think">
+            <span class="stage-tile">
+              <span class="stage-mark">
+                <span class="thought-cloud" />
+                <span class="thought-dots" />
+              </span>
             </span>
-          </span>
-        </li>
-        <li class="landing-stage stage-idea">
-          <span class="stage-tile">
-            <span class="stage-mark">
-              <span class="bulb-rays" />
-              <span class="bulb-glass" />
-              <span class="bulb-base" />
+          </li>
+          <li class="landing-stage stage-idea">
+            <span class="stage-tile">
+              <span class="stage-mark">
+                <span class="bulb-rays" />
+                <span class="bulb-glass" />
+                <span class="bulb-base" />
+              </span>
             </span>
-          </span>
-        </li>
-        <li class="landing-stage stage-solve">
-          <span class="stage-tile">
-            <span class="stage-mark">
-              <span class="balloon-body" />
-              <span class="balloon-string" />
+          </li>
+          <li class="landing-stage stage-solve">
+            <span class="stage-tile">
+              <span class="stage-mark">
+                <span class="balloon-body" />
+                <span class="balloon-string" />
+              </span>
             </span>
-          </span>
-        </li>
-      </ol>
-    </figure>
+          </li>
+        </ol>
+      </figure>
+    </Announcements>
   </main>
 </template>
 
@@ -40,7 +45,7 @@
 .landing-journey {
   display: grid;
   place-items: center;
-  min-height: max(280px, 75svh);
+  min-height: 280px;
   margin: 0;
   padding: 24px 12px;
   background: var(--hero-bg);

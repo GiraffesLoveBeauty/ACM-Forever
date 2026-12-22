@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 
 for (const authFirst of [false, true]) {
   for (const [target, endpoint, content] of [
+    ['/index.html', '/api/announcements', '.bulletins[data-ready=true]'],
     ['/forum.html', '/api/forum/posts', '.forum-post-card'],
     ['/post.html?id=1', '/api/forum/posts/1', '.forum-article-header h1'],
     ['/leaderboard.html', '/api/community/leaderboard', '.leaderboard-main table tbody tr'],

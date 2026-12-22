@@ -111,6 +111,8 @@ const visibleGroups = computed(() =>
 );
 const currentSection = computed(() => String(route.query.section || 'accounts'));
 const isActive = (item) => {
+  if (item.section === 'moderation' && currentSection.value === 'announcements')
+    return route.path === '/admin.html';
   if (item.section) return route.path === '/admin.html' && currentSection.value === item.section;
   if (item.to === '/index.html') return route.name === 'landing';
   return path.value === item.to;
