@@ -101,6 +101,11 @@ const router = createRouter({
       meta: { public: true, title: 'Wiki 知识手册', body: 'wiki-page', forumEntry: true },
     },
     {
+      path: '/account-settings.html',
+      component: () => import('./views/AccountSettings.vue'),
+      meta: { title: '账号设置', body: 'personal-page' },
+    },
+    {
       path: '/home.html',
       component: () => import('./views/Home.vue'),
       meta: { title: '个人中心', body: 'personal-page', forumEntry: true },

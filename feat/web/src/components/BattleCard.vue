@@ -250,7 +250,9 @@ watch(
       </header>
 
       <div class="battle-identity">
-        <img class="battle-avatar" :src="avatar(profile?.user?.avatar_url)" alt="头像" />
+        <RouterLink to="/account-settings.html" aria-label="进入账号设置">
+          <img class="battle-avatar" :src="avatar(profile?.user?.avatar_url)" alt="头像" />
+        </RouterLink>
         <div class="battle-identity-copy">
           <p class="battle-name">{{ profile?.user?.name || '未设置昵称' }}</p>
           <p class="battle-handle">
@@ -311,7 +313,7 @@ watch(
             近 12 个月没有 AC 记录：该平台共同步 {{ battleCount }} 题，时间都在更早。
           </template>
           <template v-else>
-            还没有已同步的 AC 记录：先在下方「OJ 绑定与同步」里点「同步记录」，完成后回到这里刷新。
+            还没有已同步的 AC 记录。请前往<RouterLink to="/account-settings.html">账号设置</RouterLink>同步 OJ 记录。
           </template>
         </p>
         <div v-if="!wallUsesCalendar && battleUndated" class="wall-difficulty">

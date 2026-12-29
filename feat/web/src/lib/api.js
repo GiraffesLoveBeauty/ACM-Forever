@@ -8,6 +8,8 @@ const anonymousAuth = () => ({
   account_epoch: null,
   csrf_token: '',
   avatar_url: null,
+  email_bound: null,
+  email_binding_deadline: null,
   must_change_password: false,
   account_closure_enabled: false,
   training_tasks_enabled: false,

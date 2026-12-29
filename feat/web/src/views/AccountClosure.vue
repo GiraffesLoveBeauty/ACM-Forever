@@ -160,7 +160,7 @@ onBeforeUnmount(() => {
 <template>
   <main class="community-main closure-page">
     <nav class="closure-breadcrumb" aria-label="面包屑">
-      <RouterLink to="/home.html">个人中心</RouterLink><span> / 注销账号</span>
+      <RouterLink to="/account-settings.html">账号设置</RouterLink><span> / 注销账号</span>
     </nav>
     <section class="community-panel closure-card">
       <span class="closure-eyebrow">账号安全</span>

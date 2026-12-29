@@ -53,7 +53,11 @@ function reloadPage() {
     </section>
   </section>
   <EmailReminder
-    v-if="auth.email_binding_deadline && !auth.must_change_password"
+    v-if="
+      auth.email_binding_deadline &&
+      !auth.must_change_password &&
+      route.path !== '/account-settings.html'
+    "
     :key="auth.qq_id"
   />
   <RouterView v-slot="{ Component }">

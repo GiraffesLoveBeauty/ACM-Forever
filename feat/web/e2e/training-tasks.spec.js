@@ -89,11 +89,7 @@ test('assigned task publish, frozen progress, member entry and statement round t
     '题库',
     '赛事复盘',
   ]);
-  const passwordLink = page
-    .getByRole('region', { name: '账号安全', exact: true })
-    .getByRole('link', { name: '修改密码', exact: true });
-  await expect(passwordLink).toBeVisible();
-  await expect(passwordLink).toHaveAttribute('href', '/change-password.html?next=/home.html');
+  await expect(page.locator('main .workspace-links a[href="/account-settings.html"]')).toBeVisible();
   await shortcuts.getByRole('link', { name: '训练任务', exact: true }).click();
   const card = page
     .locator('article')

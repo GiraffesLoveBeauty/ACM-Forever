@@ -1,8 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue';
 import { useRequests, auth, avatar, date, showError } from '../lib/api.js';
-import { compressAvatar } from '../lib/avatar.js';
-import OjBindings from '../components/OjBindings.vue';
 import BattleCard from '../components/BattleCard.vue';
 import AssignedTaskOverview from '../components/AssignedTaskOverview.vue';
 import ProblemDifficulty from '../components/ProblemDifficulty.vue';
@@ -14,14 +12,9 @@ const request = useRequests(),
   profileError = ref(''),
   tab = ref('posts'),
   posts = ref([]),
-  busy = ref(false),
-  deletingPostId = ref(null),
-  input = ref(),
-  preview = ref(''),
-  note = ref('选择图片后会自动压缩并上传（最大 2 MB）');
+  deletingPostId = ref(null);
 let syncTimer,
-  profileRevision = 0;
-let avatarRevision = 0,
+  profileRevision = 0,
   disposed = false;
 const trainingTools = computed(() => [
   {
@@ -82,20 +75,14 @@ const stats = computed(() => {
     ],
   ];
 });
-function clearPreview() {
-  if (preview.value) URL.revokeObjectURL(preview.value);
-  preview.value = '';
-}
 async function load() {
   const operation = ++profileRevision;
   clearTimeout(syncTimer);
   profileBusy.value = true;
   profileError.value = '';
-  const version = avatarRevision;
   try {
     const data = await request('/me/profile', {}, 'profile');
     if (operation !== profileRevision) return;
-    if (version !== avatarRevision) data.user.avatar_url = auth.avatar_url;
     profile.value = data;
     clearTimeout(syncTimer);
     if (
@@ -129,63 +116,11 @@ async function deletePost(item) {
     deletingPostId.value = null;
   }
 }
-async function rename() {
-  const name = prompt('请输入新昵称', profile.value?.user.name || '');
-  if (!name) return;
-  try {
-    await request('/me/profile', { method: 'PUT', body: { name } });
-    await load();
-  } catch (e) {
-    showError(e);
-  }
-}
-async function upload(event) {
-  const file = event.target.files?.[0];
-  if (!file || busy.value) return;
-  busy.value = true;
-  clearPreview();
-  preview.value = URL.createObjectURL(file);
-  note.value = '正在压缩图片…';
-  try {
-    const compressed = await compressAvatar(file);
-    if (disposed) return;
-    const form = new FormData();
-    form.append('avatar', compressed, compressed.name);
-    note.value = '正在上传…';
-    const data = await request('/me/avatar', { method: 'POST', body: form });
-    avatarRevision++;
-    auth.avatar_url = data.avatar_url;
-    if (profile.value) profile.value.user.avatar_url = data.avatar_url;
-    note.value = `头像已更新（${Math.ceil(compressed.size / 1024)} KB）`;
-  } catch (e) {
-    if (e.name !== 'AbortError') note.value = '上传失败：' + e.message;
-  } finally {
-    clearPreview();
-    busy.value = false;
-    event.target.value = '';
-  }
-}
-async function reset() {
-  if (busy.value) return;
-  busy.value = true;
-  try {
-    await request('/me/avatar', { method: 'DELETE' });
-    avatarRevision++;
-    auth.avatar_url = null;
-    if (profile.value) profile.value.user.avatar_url = null;
-    note.value = '已恢复默认头像';
-  } catch (e) {
-    showError(e);
-  } finally {
-    busy.value = false;
-  }
-}
 watch(tab, content);
 onMounted(() => Promise.allSettled([load(), content()]));
 onBeforeUnmount(() => {
   disposed = true;
   clearTimeout(syncTimer);
-  clearPreview();
 });
 </script>
 <template>
@@ -199,14 +134,17 @@ onBeforeUnmount(() => {
           查看刷题进度，继续积累每一次 AC。
         </p>
       </div>
-      <RouterLink class="btn personal-leaderboard-link" to="/leaderboard.html">
-        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-          <path
-            d="M8 3h8v6a4 4 0 0 1-8 0V3Zm0 2H4v3a4 4 0 0 0 5 4m7-7h4v3a4 4 0 0 1-5 4m-3 1v6m-4 2h8"
-          />
-        </svg>
-        社区排行榜<span aria-hidden="true">↗</span>
-      </RouterLink>
+      <div class="workspace-links">
+        <RouterLink class="btn" to="/account-settings.html">账号设置</RouterLink>
+        <RouterLink class="btn personal-leaderboard-link" to="/leaderboard.html">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path
+              d="M8 3h8v6a4 4 0 0 1-8 0V3Zm0 2H4v3a4 4 0 0 0 5 4m7-7h4v3a4 4 0 0 1-5 4m-3 1v6m-4 2h8"
+            />
+          </svg>
+          社区排行榜<span aria-hidden="true">↗</span>
+        </RouterLink>
+      </div>
     </header>
     <div v-if="profileBusy" class="personal-notice" role="status">正在加载个人资料…</div>
     <div v-else-if="profileError" class="personal-notice personal-error" role="alert">
@@ -249,120 +187,58 @@ onBeforeUnmount(() => {
       </nav>
     </section>
     <AssignedTaskOverview v-if="auth.training_tasks_enabled" />
-    <div class="personal-workspace">
-      <section
-        class="community-panel personal-panel profile-details-panel"
-        aria-labelledby="personal-details-heading"
-      >
-        <div class="panel-heading">
-          <h2 id="personal-details-heading">个人资料</h2>
-          <button class="btn" :disabled="profileBusy || !!profileError" @click="rename">
-            修改昵称
-          </button>
-        </div>
-        <div class="personal-avatar-editor">
-          <img
-            class="user-avatar personal-avatar-preview"
-            :src="preview || avatar(profile?.user.avatar_url)"
-            alt="当前头像"
-          />
-          <div class="personal-avatar-copy">
-            <b>社区头像</b><small role="status">{{ note }}</small>
-            <div class="personal-avatar-actions">
-              <button class="btn primary" :disabled="busy" @click="input.click()">
-                {{ busy ? '处理中…' : '上传头像' }}</button
-              ><input ref="input" type="file" accept="image/*" hidden @change="upload" /><button
-                class="btn"
-                :disabled="busy"
-                @click="reset"
-              >
-                恢复默认
-              </button>
-            </div>
-          </div>
-        </div>
-        <dl class="personal-info-list">
-          <div
-            v-for="(label, key) in {
-              name: '社区昵称',
-              status: '身份',
-              cf_handle: 'Codeforces',
-              luogu_id: '洛谷',
-              atcoder_handle: 'AtCoder',
-              nowcoder_id: '牛客',
-            }"
-            :key="key"
-            class="personal-info-row"
+    <section
+      class="community-panel personal-panel recent-panel"
+      aria-labelledby="personal-recent-heading"
+    >
+      <div class="panel-heading">
+        <h2 id="personal-recent-heading">最近 AC</h2>
+        <RouterLink class="panel-text-link" to="/my-problems.html?scope=solved"
+          >查看全部已 AC 题目 ↗</RouterLink
+        >
+      </div>
+      <div class="list" role="region" aria-label="最近 AC 记录" tabindex="0">
+        <div
+          v-for="(item, i) in (profileError ? [] : profile?.recent_ac?.slice(0, 6)) || []"
+          :key="i"
+          class="recent-ac-row"
+        >
+          <span class="recent-ac-check" aria-hidden="true">✓</span
+          ><span class="recent-ac-copy"
+            ><b>{{ item.problem_name || item.problem_id }}</b
+            ><small
+              >{{ platformNames[item.platform] || item.platform }} ·
+              <ProblemDifficulty :problem="item" /> ·
+              {{ item.submit_time ? date(item.submit_time) : 'AC 时间未知' }}</small
+            ><ProblemTags
+              v-if="item.platform !== 'luogu' && item.tags"
+              :tags="item.tags"
+              :platform="item.platform" /></span
+          ><RouterLink
+            class="recent-ac-open"
+            :to="problemLink(item, '/home.html')"
+            aria-label="查看站内题面"
+            >查看题面 ↗</RouterLink
           >
-            <dt>{{ label }}</dt>
-            <dd>
-              {{
-                profileBusy ? '加载中…' : profileError ? '暂不可用' : profile?.user[key] || '未设置'
-              }}
-            </dd>
-          </div>
-        </dl>
-        <p class="personal-privacy-note">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M12 3 4 6v5c0 5 8 10 8 10s8-5 8-10V6l-8-3Zm-4 9 3 3 5-6" />
-          </svg>
-          绑定账号和做题统计仅本人及管理员可见。
+        </div>
+        <p v-if="profileBusy" class="personal-empty" role="status">正在加载最近 AC…</p>
+        <p v-else-if="profileError" class="personal-empty">
+          资料加载后，将在这里显示最近的过题记录。
         </p>
-      </section>
-      <section
-        class="community-panel personal-panel recent-panel"
-        aria-labelledby="personal-recent-heading"
-      >
-        <div class="panel-heading">
-          <h2 id="personal-recent-heading">最近 AC</h2>
-          <RouterLink class="panel-text-link" to="/my-problems.html?scope=solved"
-            >查看全部已 AC 题目 ↗</RouterLink
+        <p
+          v-if="profile && !profileBusy && !profileError && !profile.recent_ac?.length"
+          class="personal-empty"
+        >
+          <span class="personal-empty-icon" aria-hidden="true">✓</span>
+          <b>还没有过题记录</b>
+          <span
+            >暂未同步到已 AC 题目，请前往<RouterLink to="/account-settings.html"
+              >账号设置</RouterLink
+            >检查 OJ 绑定与同步状态。</span
           >
-        </div>
-        <div class="list" role="region" aria-label="最近 AC 记录" tabindex="0">
-          <div
-            v-for="(item, i) in (profileError ? [] : profile?.recent_ac?.slice(0, 6)) || []"
-            :key="i"
-            class="recent-ac-row"
-          >
-            <span class="recent-ac-check" aria-hidden="true">✓</span
-            ><span class="recent-ac-copy"
-              ><b>{{ item.problem_name || item.problem_id }}</b
-              ><small
-                >{{ platformNames[item.platform] || item.platform }} ·
-                <ProblemDifficulty :problem="item" /> ·
-                {{ item.submit_time ? date(item.submit_time) : 'AC 时间未知' }}</small
-              ><ProblemTags
-                v-if="item.platform !== 'luogu' && item.tags"
-                :tags="item.tags"
-                :platform="item.platform" /></span
-            ><RouterLink
-              class="recent-ac-open"
-              :to="problemLink(item, '/home.html')"
-              aria-label="查看站内题面"
-              >查看题面 ↗</RouterLink
-            >
-          </div>
-          <p v-if="profileBusy" class="personal-empty" role="status">正在加载最近 AC…</p>
-          <p v-else-if="profileError" class="personal-empty">
-            资料加载后，将在这里显示最近的过题记录。
-          </p>
-          <p
-            v-if="profile && !profileBusy && !profileError && !profile.recent_ac?.length"
-            class="personal-empty"
-          >
-            <span class="personal-empty-icon" aria-hidden="true">✓</span>
-            <b>还没有过题记录</b>
-            <span>暂未同步到已 AC 题目，请检查 OJ 绑定与同步状态。</span>
-          </p>
-        </div>
-      </section>
-    </div>
-    <OjBindings
-      v-if="profile && !profileError"
-      :bindings="profile.bindings || []"
-      @refresh="load"
-    />
+        </p>
+      </div>
+    </section>
     <section
       id="my-posts"
       class="community-panel personal-panel personal-community-panel"
@@ -433,27 +309,6 @@ onBeforeUnmount(() => {
             >{{ tab === 'posts' ? '写新话题 →' : '去论坛看看 →' }}</RouterLink
           >
         </div>
-      </div>
-    </section>
-    <section
-      class="community-panel personal-panel personal-security-panel"
-      aria-labelledby="personal-security-heading"
-    >
-      <div>
-        <h2 id="personal-security-heading">账号安全</h2>
-        <p>定期更新密码，保护你的账号与训练记录。</p>
-        <p v-if="auth.account_closure_enabled" class="personal-closure-note">
-          注销会清理私有数据并停止账号服务，提交后不可恢复。
-        </p>
-      </div>
-      <div class="personal-security-actions">
-        <RouterLink class="btn" to="/change-password.html?next=/home.html">修改密码</RouterLink>
-        <RouterLink
-          v-if="auth.account_closure_enabled"
-          class="panel-text-link"
-          to="/account-closure.html"
-          >了解并申请注销账号 ↗</RouterLink
-        >
       </div>
     </section>
   </main>
@@ -665,11 +520,13 @@ onBeforeUnmount(() => {
   color: var(--muted);
   font-size: 15px;
 }
-.personal-workspace {
-  display: grid;
-  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-  align-items: stretch;
-  gap: 20px;
+.workspace-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+.recent-panel {
   margin: 20px 0;
 }
 .personal-main .personal-panel {
@@ -679,18 +536,6 @@ onBeforeUnmount(() => {
   border-radius: 10px;
   background: var(--panel);
   box-shadow: none;
-}
-.personal-workspace > .personal-panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-.personal-main .personal-workspace .panel-heading {
-  flex: none;
-  min-height: 65px;
-}
-.personal-workspace .personal-privacy-note {
-  margin-top: auto;
 }
 .personal-main .panel-heading {
   display: flex;
@@ -724,80 +569,8 @@ onBeforeUnmount(() => {
   opacity: 0.55;
   cursor: default;
 }
-.personal-avatar-editor {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 20px;
-}
-.personal-main .personal-avatar-preview {
-  flex: none;
-  width: 64px;
-  height: 64px;
-  border: 1px solid var(--line);
-  border-radius: 50%;
-  object-fit: cover;
-}
-.personal-avatar-copy {
-  display: grid;
-  gap: 6px;
-  min-width: 0;
-}
-.personal-avatar-copy > b {
-  font-size: 13px;
-  font-weight: 650;
-}
-.personal-avatar-copy > small {
-  color: var(--muted);
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-.personal-avatar-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.personal-info-list {
-  margin: 0 20px;
-}
-.personal-info-row {
-  display: grid;
-  grid-template-columns: 96px minmax(0, 1fr);
-  gap: 12px;
-  padding: 11px 0;
-  border-top: 1px solid var(--line);
-  font-size: 12px;
-}
-.personal-info-row dt {
-  color: var(--muted);
-}
-.personal-info-row dd {
-  margin: 0;
-  text-align: right;
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-.personal-privacy-note {
-  display: flex;
-  align-items: flex-start;
-  gap: 7px;
-  margin: 0;
-  padding: 16px 20px;
-  border-top: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.7;
-}
-.personal-privacy-note svg {
-  width: 15px;
-  height: 15px;
-  margin-top: 2px;
-}
 .personal-main .recent-panel .list {
   display: block;
-  flex: 1 1 0;
-  min-height: 0;
-  height: 0;
   padding: 0 20px;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -936,30 +709,6 @@ onBeforeUnmount(() => {
 .personal-main .personal-community-delete:hover {
   color: var(--gh-danger);
 }
-.personal-main .personal-security-panel {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 20px;
-  margin-top: 20px;
-}
-.personal-security-panel p {
-  margin: 5px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.7;
-}
-.personal-security-panel .personal-closure-note {
-  font-size: 11px;
-}
-.personal-security-actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 16px;
-}
 .personal-main :deep(.training-tasks) {
   margin: 20px 0;
   border-radius: 10px;
@@ -983,14 +732,6 @@ onBeforeUnmount(() => {
 @container personal-center (max-width: 900px) {
   .personal-tools.has-tasks {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .personal-workspace {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .personal-main .recent-panel .list {
-    flex: none;
-    height: auto;
-    overflow-y: visible;
   }
 }
 @container personal-center (max-width: 640px) {
@@ -1040,15 +781,6 @@ onBeforeUnmount(() => {
   .personal-main .panel-heading {
     padding-inline: 16px;
   }
-  .personal-avatar-editor {
-    padding: 16px;
-  }
-  .personal-info-list {
-    margin-inline: 16px;
-  }
-  .personal-privacy-note {
-    padding-inline: 16px;
-  }
   .personal-main .recent-panel .list {
     padding-inline: 16px;
   }
@@ -1068,21 +800,6 @@ onBeforeUnmount(() => {
   }
   .personal-content-list {
     padding-inline: 16px;
-  }
-  .personal-main .personal-security-panel {
-    padding: 16px;
-  }
-}
-@container personal-center (max-width: 380px) {
-  .personal-avatar-editor {
-    align-items: flex-start;
-  }
-  .personal-main .personal-avatar-preview {
-    width: 48px;
-    height: 48px;
-  }
-  .personal-info-row {
-    grid-template-columns: 80px minmax(0, 1fr);
   }
 }
 </style>

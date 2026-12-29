@@ -1,20 +1,16 @@
 <script setup>
-import { computed, ref, watch } from 'vue';
+import { computed, watch } from 'vue';
 import { useRoute } from 'vue-router';
 import { api, auth, avatar, logoutSession } from '../lib/api.js';
 import { profileName, profileAvatar, setProfile } from '../lib/profile-store.js';
-import ProfileQuickEdit from './ProfileQuickEdit.vue';
 import { useSiteSidebar } from '../lib/site-sidebar.js';
 
 const route = useRoute();
 const { collapsed, actualWidth, maximum, minimum, resizing, start, keys, toggle } =
   useSiteSidebar();
-/* 顶部 ACM 区块：默认外观不变，点击后弹出头像/昵称设置 */
-const editingProfile = ref(false);
-
 /* 登录状态就绪后再拉昵称/头像（初始化是异步的，所以用 watch 而不是 onMounted） */
 watch(
-  () => auth.authenticated,
+  () => auth.authenticated && auth.qq_id,
   async (signedIn) => {
     if (!signedIn) {
       setProfile({ name: '', avatar_url: null });
@@ -22,6 +18,7 @@ watch(
     }
     try {
       const data = await api('/me/profile');
+      if (signedIn !== auth.qq_id) return;
       const user = data?.user || {};
       setProfile({ name: user.name, avatar_url: user.avatar_url ?? auth.avatar_url });
     } catch {
@@ -49,6 +46,7 @@ const icons = {
     '<circle cx="8" cy="8" r="6"/><circle cx="6" cy="6.5" r="1"/><circle cx="10" cy="6.5" r="1"/><circle cx="6.5" cy="10" r="1"/>',
   shield: '<path d="M8 2 13 4v5c0 3-2.5 4.5-5 5-2.5-.5-5-2-5-5V4l5-2Z"/>',
   tag: '<path d="M3 8 8 3h5v5l-5 5-5-5Z"/><circle cx="10.5" cy="5.5" r="1"/>',
+  settings: '<circle cx="8" cy="8" r="2.4"/><path d="m6.5 1-.4 1.6-1.6.8L3 3 1.6 5.5 3 7v2l-1.4 1.5L3 13l1.5-.4 1.6.8.4 1.6h3l.4-1.6 1.6-.8L13 13l1.4-2.5L13 9V7l1.4-1.5L13 3l-1.5.4-1.6-.8L9.5 1Z"/>',
   lock: '<rect x="3.5" y="7" width="9" height="6" rx="1"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>',
   logout: '<path d="M6 3H3v10h3"/><path d="M9 8h5m0 0-2-2m2 2-2 2"/>',
   code: '<path d="m5.5 6-2.5 2 2.5 2M10.5 6l2.5 2-2.5 2"/>',
@@ -79,6 +77,7 @@ const groups = computed(() => [
       { label: '我的帖子', to: '/my-post.html', icon: 'file' },
       { label: '通知', to: '/notifications.html', icon: 'bell' },
       { label: '个人中心', to: '/home.html', icon: 'user' },
+      { label: '账号设置', to: '/account-settings.html', icon: 'settings' },
     ],
   },
   {
@@ -153,11 +152,11 @@ const isActive = (item) => {
       <button
         type="button"
         class="gh-sidebar-brand"
-        :aria-label="auth.authenticated ? '设置头像与昵称' : 'ACM Forever'"
-        @click="auth.authenticated && (editingProfile = true)"
+        :aria-label="auth.authenticated ? '账号设置' : 'ACM Forever'"
+        @click="auth.authenticated && $router.push('/account-settings.html')"
       >
-        <span class="gh-sidebar-mark" :class="{ 'has-avatar': !!brandAvatar }" aria-hidden="true">
-          <img v-if="brandAvatar" :src="avatar(brandAvatar)" alt="" />
+        <span class="gh-sidebar-mark" :class="{ 'has-avatar': auth.authenticated }" aria-hidden="true">
+          <img v-if="auth.authenticated" :src="avatar(brandAvatar)" alt="" />
           <template v-else>ACM</template>
         </span>
         <span class="gh-sidebar-title">
@@ -215,7 +214,6 @@ const isActive = (item) => {
       @keydown="keys"
     ></div>
   </aside>
-  <ProfileQuickEdit v-if="editingProfile" @close="editingProfile = false" />
 </template>
 
 <style scoped>

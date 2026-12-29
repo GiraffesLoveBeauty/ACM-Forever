@@ -161,15 +161,31 @@ class EmailAuthTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue((await self.me())["authenticated"])
         await self.post("login", password=self.password)
 
-    async def test_bind_in_session(self):
+    async def test_bind_in_session_before_registration_opens(self):
+        await self.db.execute("DELETE FROM email_policy")
+        settings = dict(email_policy.DEFAULTS, registration=False)
+        await self.db.execute("UPDATE email_settings SET value=?", (json.dumps(settings),))
         await self.legacy()
+        await self.post("send-code", 403, purpose="register")
         login = await self.post("login", password=self.password)
-        code = await self.send("bind")
+        before = await self.me()
+        self.assertIsNone(before["email_binding_deadline"])
+        self.assertFalse(before["email_bound"])
+        payload = {"purpose": "bind", "turnstile_token": "bind:session"}
+        denied = await self.client.post("/api/auth/send-code", json=payload)
+        self.assertEqual(denied.status_code, 403)
+        sent = await self.client.post("/api/auth/send-code", json=payload,
+                                      headers={"X-CSRF-Token": login["csrf_token"]})
+        self.assertEqual(sent.status_code, 200)
+        qq, purpose, code = self.mail.await_args.args
+        self.assertEqual((qq, purpose), (self.qq, "bind"))
         await self.post("bind-email", 403, code=code)
         response = await self.client.post("/api/auth/bind-email", json={"code": code},
                                           headers={"X-CSRF-Token": login["csrf_token"]})
         self.assertEqual(response.status_code, 200)
         self.assertIsNone((await self.me())["email_binding_deadline"])
+        self.assertTrue((await self.me())["email_bound"])
+        self.assertIsNone(await email_policy.deadline(self.db))
 
     async def test_limits_and_purpose(self):
         code = await self.send("register")

@@ -124,3 +124,47 @@ test('root confirms first opening and updates limits', async ({ page, context })
   await expect(page.getByText(/绑定截止时间/)).toBeVisible();
   expect(saved).toMatchObject({ site_day: 80, registration: true });
 });
+
+test('settings allows binding before public registration opens', async ({ page, context }) => {
+  const qq = '10000001';
+  const login = await context.request.post('/api/auth/login', {
+    data: { qq_id: qq, password: 'Browser-fixture-only!2026' },
+  });
+  expect(login.ok()).toBeTruthy();
+  await page.route('**/api/auth/email-options', (route) =>
+    route.fulfill({ json: { registration: false, mail: true, site_key: 'test' } }),
+  );
+  await page.route('**/api/auth/send-code', (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      purpose: 'bind',
+      turnstile_token: 'email_bind',
+    });
+    return route.fulfill({ json: { success: true } });
+  });
+  await page.route('**/api/auth/bind-email', (route) => {
+    expect(route.request().postDataJSON()).toEqual({ code: '123456' });
+    return route.fulfill({ json: { success: true } });
+  });
+  await page.goto('/home.html');
+  await expect(page.locator('.email-reminder')).toHaveCount(0);
+  await page.locator('.workspace-links a[href="/account-settings.html"]').click();
+  await expect(page).toHaveURL(/account-settings\.html$/);
+  await page.reload();
+  const security = page.getByRole('region', { name: '账号安全' });
+  await expect(security.getByText('未绑定')).toBeVisible();
+  await expect(security.getByText(qq + '@qq.com')).toBeVisible();
+  await expect(security.getByRole('link', { name: '修改密码' })).toHaveAttribute(
+    'href',
+    '/change-password.html?next=/account-settings.html',
+  );
+  await expect(page.locator('.settings-profile')).toBeVisible();
+  await expect(page.locator('.oj-bindings')).toBeVisible();
+  await security.getByRole('button', { name: '绑定邮箱' }).click();
+  const dialog = page.getByRole('dialog', { name: '绑定邮箱' });
+  await dialog.getByText('获取验证码').click();
+  await expect(dialog.getByText(/秒后重发/)).toBeVisible();
+  await dialog.getByLabel('邮箱验证码').fill('123456');
+  await dialog.getByText('确认绑定').click();
+  await expect(security.getByText('已绑定')).toBeVisible();
+  await expect(page.locator('.email-reminder')).toHaveCount(0);
+});

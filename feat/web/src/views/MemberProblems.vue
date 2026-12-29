@@ -365,7 +365,7 @@ watch(
               :from="route.fullPath"
             />
             <p v-else class="empty bank-state">
-              没有匹配的比赛。请调整筛选，并检查个人中心的 OJ 绑定与同步状态。
+              没有匹配的比赛。请调整筛选，并检查账号设置中的 OJ 绑定与同步状态。
             </p>
           </template>
           <template v-else>
@@ -447,7 +447,7 @@ watch(
                 current.scope === 'solved' && current.platform === 'luogu'
                   ? '暂无匹配的已保存洛谷 AC 记录。题库目录与成员记录分别同步。'
                   : current.scope === 'solved'
-                    ? '暂未同步到匹配的已 AC 题目。请检查筛选与个人中心的绑定、同步状态。'
+                    ? '暂未同步到匹配的已 AC 题目。请检查筛选与账号设置中的绑定、同步状态。'
                     : '没有匹配题目，请调整筛选。'
               }}
             </p>

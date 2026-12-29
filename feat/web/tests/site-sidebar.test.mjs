@@ -276,7 +276,7 @@ test('role-based links and profile controls remain available in the collapsed ra
   await nextTick();
   assert.ok(q('a[aria-label="账户与成员"]'));
   assert.equal(q('.gh-sidebar-signout').getAttribute('aria-label'), '退出登录');
-  assert.equal(q('.gh-sidebar-brand').getAttribute('aria-label'), '设置头像与昵称');
+  assert.equal(q('.gh-sidebar-brand').getAttribute('aria-label'), '账号设置');
   await router.push('/admin.html?section=training');
   assert.equal(q('a[aria-label="训练与题目"]').getAttribute('aria-current'), 'page');
   assert.equal(q('a[aria-label="账户与成员"]').getAttribute('aria-current'), null);

@@ -137,7 +137,7 @@ onBeforeUnmount(() => {
           </select></label
         >
       </article>
-      <p v-if="!rows.length" class="empty">此比赛暂无题目记录，请先在个人中心同步提交数据。</p>
+      <p v-if="!rows.length" class="empty">此比赛暂无题目记录，请先在账号设置中同步提交数据。</p>
     </template>
     <p v-else-if="props.personal" class="empty">请输入比赛 ID 查询本人的逐题复盘。</p>
   </section>

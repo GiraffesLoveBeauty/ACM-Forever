@@ -131,7 +131,10 @@ onBeforeUnmount(close);
 <template>
   <section class="community-panel oj-bindings" aria-labelledby="oj-bindings-heading">
     <div class="panel-heading binding-panel-heading">
-      <h2 id="oj-bindings-heading">OJ 绑定与同步</h2>
+      <h2 id="oj-bindings-heading">OJ 账号</h2>
+      <small class="muted"
+        >已绑定 {{ bindings.filter((item) => item.account).length }} / {{ bindings.length }}</small
+      >
       <button class="btn" :disabled="busy" @click="emit('refresh')">刷新状态</button>
     </div>
     <p v-if="message" class="binding-feedback" role="status">{{ message }}</p>
@@ -159,11 +162,11 @@ onBeforeUnmount(close);
         </div>
         <div class="binding-summary">
           <div class="binding-summary-main">
-            <b class="binding-account">{{ binding.account || '尚未绑定 OJ 账号' }}</b>
+            <b v-if="binding.account" class="binding-account">{{ binding.account }}</b>
             <p class="binding-sync-message">{{ binding.message }}</p>
           </div>
           <div class="binding-summary-meta">
-            <small class="binding-last-sync"
+            <small v-if="binding.last_success_at" class="binding-last-sync"
               >最近成功同步：{{ date(binding.last_success_at) }}</small
             >
             <p v-if="binding.provenance?.source === 'admin_import'" class="muted binding-footnote">
@@ -261,7 +264,8 @@ onBeforeUnmount(close);
         </form>
         <div v-if="challenge" class="binding-challenge">
           <p>
-            请将验证码 <code>{{ challenge.code }}</code> 保存到 {{ verificationField }}，然后确认验证。
+            请将验证码 <code>{{ challenge.code }}</code> 保存到
+            {{ verificationField }}，然后确认验证。
           </p>
           <p>
             目标账号：{{ challenge.account }} · 有效至
