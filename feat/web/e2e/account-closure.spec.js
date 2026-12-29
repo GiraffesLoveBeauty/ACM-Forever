@@ -31,7 +31,11 @@ test('closure confirms completion, clears secrets and invalidates other tabs', a
   await login(page, qq);
   const other = await context.newPage();
   await other.goto('/home.html');
-  await expect(other.getByRole('link', { name: '了解并申请注销账号' })).toBeVisible();
+  await other.locator('.workspace-links').getByRole('link', { name: '账号设置' }).click();
+  await expect(other).toHaveURL(/\/account-settings\.html$/);
+  const closureLink = other.getByRole('link', { name: '了解并申请注销账号' });
+  await expect(closureLink).toBeVisible();
+  await expect(closureLink).toHaveAttribute('href', '/account-closure.html');
   await fill(page);
   await noOverflow(page);
   await page.getByRole('button', { name: '永久注销账号' }).click();
